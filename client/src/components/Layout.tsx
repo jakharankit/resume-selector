@@ -1,31 +1,51 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { useAsync } from "./ui";
+import { ConfirmHost, Info, Toaster, useAsync } from "./ui";
 
-const link = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-3 rounded-full px-4 py-2.5 text-[15px] font-medium ${isActive ? "bg-ink text-white" : "text-muted hover:bg-slate-100"}`;
+const NAV = [
+  { to: "/", label: "Dashboard", icon: "▦" },
+  { to: "/screenings", label: "Screenings", icon: "☰" },
+  { to: "/posting", label: "Job posting", icon: "✎" },
+];
 
 export default function Layout() {
   const { data: health } = useAsync(() => api.health(), []);
+  const nav = useNavigate();
+  const loc = useLocation();
+  const newScreening = () => {
+    if (loc.pathname !== "/") nav("/#new");
+    setTimeout(() => document.getElementById("new")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
   return (
-    <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-white px-5 py-6 md:flex">
-        <div className="mb-8 flex items-center gap-3 px-1">
-          <div className="grid size-9 place-items-center rounded-xl bg-brand text-white">⌕</div>
-          <span className="text-xl font-semibold">HireLens</span>
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 border-b border-white/60 bg-white/55 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 md:flex-nowrap md:px-8">
+          <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="HireLens home">
+            <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-[#6b6cf0] to-[#3525cd] text-white shadow-lg shadow-indigo-500/30">◎</span>
+            <span className="text-lg font-semibold tracking-tight">HireLens</span>
+          </Link>
+          <nav className="order-last flex w-full gap-1 overflow-x-auto rounded-full p-1 md:order-none md:mx-auto md:w-auto" aria-label="Main">
+            {NAV.map((n) => (
+              <NavLink key={n.to} to={n.to} end={n.to === "/"}
+                className={({ isActive }) => `flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium transition ${isActive ? "bg-ink text-white shadow-md shadow-ink/20" : "text-slate-600 hover:bg-white/80"}`}>
+                <span aria-hidden>{n.icon}</span>{n.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="hidden items-center gap-2 lg:flex">
+            <span className={`chip gap-1.5 bg-white/80 px-3 py-1.5 ring-1 ring-line ${health?.offline ? "text-amber-700" : "text-slate-600"}`}>
+              <span className={`size-2 rounded-full ${!health ? "bg-slate-300" : health.offline ? "bg-amber-500" : "bg-emerald-500"}`} />
+              {health ? (health.offline ? "Offline mode" : health.provider.replace(/^(\w+) · /, "$1 · ")) : "Connecting…"}
+              {health?.offline && <Info text="No AI key found, so scores use simple keyword matching. Add GEMINI_API_KEY to server/.env and restart the server for full AI scoring." />}
+            </span>
+          </div>
+          <button onClick={newScreening} className="btn btn-dark ml-auto shrink-0 md:ml-0">＋ <span className="hidden sm:inline">New screening</span><span className="sm:hidden">New</span></button>
         </div>
-        <nav className="flex flex-col gap-1">
-          <NavLink to="/" end className={link}>⌂ Home</NavLink>
-          <NavLink to="/screenings" className={link}>▤ Screenings</NavLink>
-        </nav>
-        <div className="mt-auto rounded-2xl bg-canvas p-3 text-xs text-muted">
-          <div className="mb-1 font-medium text-ink">AI engine</div>
-          {health ? health.provider : "…"}
-          {health?.offline && <div className="mt-1 text-amber-700">Add an API key in server/.env for full AI scoring.</div>}
-          <div className="mt-2">The tool recommends. You decide.</div>
-        </div>
-      </aside>
-      <main className="min-w-0 flex-1 px-5 py-7 md:px-8"><Outlet /></main>
+      </header>
+      <main className="mx-auto max-w-[1280px] px-5 py-8 md:px-8"><Outlet /></main>
+      <footer className="mx-auto max-w-[1280px] px-8 pb-8 text-xs text-muted">HireLens recommends; the recruiter decides. Resume files are parsed to text and the files are not kept.</footer>
+      <Toaster />
+      <ConfirmHost />
     </div>
   );
 }

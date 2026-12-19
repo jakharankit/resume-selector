@@ -35,7 +35,7 @@ export async function processRun(run: Run) {
     }
     const todo = run.candidates.filter((c) => c.status === "queued");
 
-    touch(run, `Scoring ${todo.length} resumes one by one (each in its own isolated call)`);
+    touch(run, `Scoring ${todo.length} resumes (each in its own isolated AI call)`);
     await mapLimit(todo, llmConcurrency(), async (c) => {
       try {
         c.status = "scoring"; saveRun(run);
@@ -51,9 +51,10 @@ export async function processRun(run: Run) {
     rankRun(run);
     const finalists = run.candidates.filter((c) => c.status === "done").sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99)).slice(0, run.shortlistSize * 2);
     touch(run, `Verifying projects for the top ${finalists.length} (following GitHub and live links)`);
-    for (const c of finalists) c.status = "checking_links";
+    const toVerify = finalists.filter((c) => !c.verifications.length);
+    for (const c of toVerify) c.status = "checking_links";
     saveRun(run);
-    await mapLimit(finalists, 3, async (c) => {
+    await mapLimit(toVerify, 3, async (c) => {
       try { c.verifications = c.profile ? await verifyCandidate(c.profile) : []; } catch { c.verifications = []; }
       c.status = "done";
       rankRun(run); saveRun(run);

@@ -20,6 +20,7 @@ export const api = {
   create: (form: FormData) => req<{ id: string }>("/api/runs", { method: "POST", body: form }),
   remove: (id: string) => req<{ ok: boolean }>(`/api/runs/${id}`, { method: "DELETE" }),
   decide: (id: string, cid: string, decision: "shortlist" | "reject" | null) => req(`/api/runs/${id}/candidates/${cid}/decision`, json({ decision })),
+  retry: (id: string) => req<{ retried: number }>(`/api/runs/${id}/retry`, { method: "POST" }),
   setSize: (id: string, n: number) => req(`/api/runs/${id}/size`, json({ n })),
   posting: (title: string, jd: string) => req<Posting>("/api/posting", json({ title, jd })),
   ask: (question: string, jd: string, runId?: string) => req<{ answer: string }>("/api/assistant", json({ question, jd, runId })),

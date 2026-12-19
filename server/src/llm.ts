@@ -99,14 +99,14 @@ export async function generateJSON<T extends z.ZodType>(
     { role: "system", content: system },
     { role: "user", content: user },
   ];
-  let res = await chatWithRetry(p, { messages, response_format: { type: "json_schema", json_schema: { name: "result", schema: jsonSchema } } });
+  let res = await chatWithRetry(p, { messages, max_tokens: maxTokens, response_format: { type: "json_schema", json_schema: { name: "result", schema: jsonSchema } } });
   if (res.status === 400) {
     // Provider/model without json_schema support: ask for plain JSON and put the schema in the prompt instead.
     const hinted = [
       { role: "system", content: `${system}\nReply with ONLY a JSON object matching this JSON Schema:\n${JSON.stringify(jsonSchema)}` },
       { role: "user", content: user },
     ];
-    res = await chatWithRetry(p, { messages: hinted, response_format: { type: "json_object" } });
+    res = await chatWithRetry(p, { messages: hinted, max_tokens: maxTokens, response_format: { type: "json_object" } });
   }
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = (await res.json()) as { choices: { message: { content: string } }[] };
@@ -122,21 +122,35 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Free tiers (Gemini, Groq) have per-minute limits. On 429/503 we wait and retry with backoff,
  * honouring the Retry-After header when the provider sends one.
  */
-async function chatWithRetry(p: ProviderConfig, body: Record<string, unknown>, attempts = 6): Promise<Response> {
+async function chatWithRetry(p: ProviderConfig, body: Record<string, unknown>, attempts = 5): Promise<Response> {
   const models = [p.model, ...(p.fallbacks ?? [])];
   let m = 0;
   for (let i = 0; ; i++) {
-    const res = await fetch(`${p.baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.apiKey}` },
-      body: JSON.stringify({ model: models[m], ...body }),
-      signal: AbortSignal.timeout(120_000),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${p.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.apiKey}` },
+        body: JSON.stringify({ model: models[m], ...body }),
+        signal: AbortSignal.timeout(60_000), // free tiers sometimes hang; give up and retry
+      });
+    } catch (e) {
+      if (i >= attempts - 1) throw new Error(`The AI provider did not answer in time (${(e as Error).name})`);
+      console.warn(`[llm] ${models[m]} request failed (${(e as Error).name}), retrying`);
+      if (m < models.length - 1) m++;
+      continue;
+    }
     // Overloaded (503) or retired (404) model: switch to the next one straight away.
-    if ((res.status === 503 || res.status === 404) && m < models.length - 1) { m++; continue; }
+    if ((res.status === 503 || res.status === 404) && m < models.length - 1) {
+      console.warn(`[llm] ${models[m]} returned ${res.status}, switching to ${models[m + 1]}`);
+      m++;
+      continue;
+    }
     if ((res.status !== 429 && res.status < 500) || i >= attempts - 1) return res;
     const retryAfter = Number(res.headers.get("retry-after"));
-    await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 2000 * 2 ** i));
+    const wait = retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 3000 * 2 ** i);
+    console.warn(`[llm] ${models[m]} returned ${res.status}, waiting ${Math.round(wait / 1000)}s`);
+    await sleep(wait);
   }
 }
 

@@ -1,0 +1,29 @@
+# Flaw audit (19 Dec 2026)
+
+## Fixed in this pass
+1. **Gemini default model was retired for new keys** (`gemini-2.5-flash` returns 404). Now uses `gemini-flash-lite-latest` with automatic fallback to other free models when one is overloaded (503) or retired (404).
+2. **AI calls could hang forever.** Added a 60 s timeout per call, retries with backoff on 429/5xx, and `max_tokens`.
+3. **Runs stuck "In progress" after a server restart.** The server now resumes them on boot.
+4. **A failed resume had no way back.** Added "Retry failed" on the results page (`POST /api/runs/:id/retry`).
+5. **Finalists for link checks were picked by upload order, not rank.** Fixed.
+6. **UI** rebuilt to the reference (top pill nav, glass cards, segmented gauge, chunky bars, glowing assistant) and checked against Nielsen's 10 heuristics:
+   - System status: live pipeline with per-resume status, engine status pill, skeleton loaders, toasts.
+   - Real-world language: "Shortlist size", score bands ("Strong", "Exceptional"), plain-English verification labels with hover help.
+   - User control: Undo on decisions, removed files and shortlist size; confirm dialog before delete; Clear form.
+   - Consistency: one set of buttons, chips, cards and badges on every page.
+   - Error prevention: inline validation, file type/size/duplicate checks, buttons disabled until ready.
+   - Recognition over recall: rubric shown next to results, legends on highlights, quick-prompt chips in the assistant, breadcrumbs.
+   - Flexibility: search and filters (Shortlist / All ranked / Flags), Enter to send.
+   - Minimalist design: one primary action per card.
+   - Error recovery: friendly error states with "Try again" / "Retry failed".
+   - Help: ⓘ tooltips on scores, must-haves, rubric and gauge.
+
+## Still open (most important first)
+1. **Not deployed yet.** Needs API on Render/Railway (env: `GEMINI_API_KEY`, `GITHUB_TOKEN`) and the web on Vercel (`VITE_API_URL`). Free Render sleeps; wake it before the demo.
+2. **Scoring quality on the free "lite" model.** Mostly right, but it sometimes quotes a weak line (e.g. a 3D project line as "testing" evidence). The bigger free model was slow/overloaded during testing. Options: try `LLM_MODEL=gemini-flash-latest`, or add a short second-pass check.
+3. **Rubric is not editable before scoring** (CLAUDE.md asks for this).
+4. **Blind mode not built**, and the name-swap fairness test hasn't been run yet.
+5. **"Compare top 2N in one call" step not built**; ranking uses per-resume scores only (which is more explainable, but differs from the plan).
+6. **No login.** Anyone with the URL can see all runs. Fine for a demo, not for real use.
+7. **Free-tier limits.** Each run uses about N+3 AI calls; heavy testing can hit the daily cap.
+8. **Submission pieces:** demo video, short write-up, AI-vs-human note.

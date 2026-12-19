@@ -7,18 +7,82 @@
   --color-brand: #5b5ce6;
   --color-brand-dark: #3525cd;
   --color-brand-soft: #eef0ff;
-  --color-night: #1e1b4b;
-  --color-muted: #64748b;
-  --color-line: #e2e8f0;
-  --color-canvas: #f8f9fc;
+  --color-violet: #a5a6f6;
+  --color-night: #17164a;
+  --color-muted: #6b7280;
+  --color-line: #e7e9f0;
+  --color-canvas: #eef0f5;
 }
 
-body { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); }
-.card { background: white; border: 1px solid var(--color-line); border-radius: 20px; }
-.btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 8px 16px; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity .15s; }
-.btn:disabled { opacity: .5; cursor: not-allowed; }
-.btn-dark { background: var(--color-ink); color: white; }
-.btn-brand { background: var(--color-brand); color: white; }
-.btn-ghost { background: white; border: 1px solid var(--color-line); color: var(--color-ink); }
-.chip { display: inline-flex; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 500; }
-mark.q { background: #eef0ff; color: #3525cd; border-radius: 3px; padding: 0 2px; }
+/* Soft canvas with faint colour washes, so the glass cards have something to blur. */
+body {
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  background:
+    radial-gradient(1200px 600px at 85% -10%, #e3e4ff 0%, transparent 60%),
+    radial-gradient(900px 500px at -10% 30%, #f3e9ff 0%, transparent 55%),
+    var(--color-canvas);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .glass {
+    background: rgb(255 255 255 / 0.72);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgb(255 255 255 / 0.8);
+    border-radius: 28px;
+    box-shadow: 0 1px 2px rgb(20 22 37 / 0.04), 0 12px 40px -12px rgb(40 42 90 / 0.14);
+  }
+  .card-title { font-size: 15px; color: #4b5063; font-weight: 500; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px;
+    padding: 9px 18px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    transition: transform .12s ease, box-shadow .2s ease, background .2s ease, opacity .2s;
+  }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:focus-visible, .focus-ring:focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-dark { background: linear-gradient(180deg, #23264a, #141625); color: white; box-shadow: 0 6px 18px -6px rgb(20 22 37 / .55); }
+  .btn-dark:hover:not(:disabled) { box-shadow: 0 10px 24px -8px rgb(20 22 37 / .6); }
+  .btn-brand { background: linear-gradient(180deg, #6b6cf0, #4f46e5); color: white; box-shadow: 0 6px 18px -6px rgb(79 70 229 / .6); }
+  .btn-ghost { background: rgb(255 255 255 / .85); border: 1px solid var(--color-line); color: var(--color-ink); }
+  .btn-ghost:hover:not(:disabled) { background: white; border-color: #d4d7e3; }
+  .btn-danger { background: #fff1f1; color: #b42318; border: 1px solid #fecdca; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .link { color: var(--color-brand); font-weight: 500; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; }
+  .link:hover { text-decoration: underline; }
+  .field {
+    width: 100%; border-radius: 16px; border: 1px solid var(--color-line); background: rgb(248 249 252 / .9);
+    padding: 12px 16px; outline: none; transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .field:focus { border-color: var(--color-brand); background: white; box-shadow: 0 0 0 4px rgb(91 92 230 / .12); }
+  .field[aria-invalid="true"] { border-color: #f04438; }
+
+  /* The deep-blue assistant / summary cards with a soft glow. */
+  .night {
+    position: relative; overflow: hidden; color: white; border-radius: 28px;
+    background: radial-gradient(420px 260px at 85% 0%, rgb(124 92 255 / .65), transparent 70%),
+      radial-gradient(380px 300px at 0% 100%, rgb(79 70 229 / .45), transparent 70%),
+      linear-gradient(160deg, #1d1b55 0%, #15143d 60%, #121133 100%);
+    box-shadow: 0 24px 60px -20px rgb(49 46 129 / .7), inset 0 1px 0 rgb(255 255 255 / .08);
+  }
+  .night-input { background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .12); border-radius: 18px; }
+}
+
+/* The little assistant bot: a glowing orb with blinking eyes. */
+.bot { position: relative; width: 52px; height: 52px; border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, #e9e7ff, #a29bfe 45%, #6c5ce7 100%);
+  box-shadow: 0 0 0 6px rgb(165 166 246 / .15), 0 0 36px 8px rgb(140 120 255 / .55);
+  animation: float 4s ease-in-out infinite; }
+.bot::before, .bot::after { content: ""; position: absolute; top: 20px; width: 6px; height: 11px; border-radius: 4px; background: #2b2770; animation: blink 5s infinite; }
+.bot::before { left: 17px; } .bot::after { right: 17px; }
+@keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise .35s ease both; }
+@keyframes shimmer { from { background-position: -400px 0; } to { background-position: 400px 0; } }
+.skeleton { border-radius: 12px; background: linear-gradient(90deg, #eceef4 0, #f6f7fb 50%, #eceef4 100%); background-size: 800px 100%; animation: shimmer 1.4s infinite linear; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

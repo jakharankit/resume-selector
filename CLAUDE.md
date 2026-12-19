@@ -59,6 +59,8 @@ Update CLAUDE.md whenever a decision, command, folder layout, env variable or ru
 - `LLM_MODEL`, `LLM_CONCURRENCY` (default 2 on free tiers), `GITHUB_TOKEN` (raises GitHub rate limit), `MONGODB_URI` (optional)
 
 ## Decisions log
+- 2026-12-19: Gemini default is `gemini-flash-lite-latest` (2.5-flash is retired for new keys; bigger flash models were slow/overloaded). Fallbacks on 503/404, 60s timeout per call.
+- 2026-12-19: UI rebuilt to the user's reference (Dribbble "Hire Gin"): top pill nav, glass cards, segmented gauge, glowing navy assistant; assistant sits at the top of the Home right column. Nielsen heuristics applied; see docs/audit.md.
 - 2026-12-19: Built the whole app first, then iterate (user's call; skipped the hour-by-hour plan).
 - 2026-12-19: Storage = local JSON files with optional MongoDB mirror (no local Mongo on the Mac).
 - 2026-12-19: User has no paid key; default provider is the free Gemini API via its OpenAI-compatible endpoint, Groq as backup. Retries with backoff on 429/5xx.

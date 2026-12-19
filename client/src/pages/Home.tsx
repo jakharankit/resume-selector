@@ -1,8 +1,12 @@
-import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
-import { Ring, Spinner, StatusChip, useAsync } from "../components/ui";
-import type { Posting } from "../types";
+import Assistant from "../components/Assistant";
+import PostingPanel from "../components/PostingPanel";
+import { Bars, CardHead, Delta, Empty, fmtDate, Gauge, Info, Ring, Skeleton, Spinner, StatusChip, toast, useAsync } from "../components/ui";
+
+const MAX_MB = 25;
+const OK_EXT = /\.(pdf|docx|txt|md)$/i;
 
 export default function Home() {
   const [tab, setTab] = useState<"screen" | "post">("screen");
@@ -15,22 +19,54 @@ export default function Home() {
   const [demoNames, setDemoNames] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [drag, setDrag] = useState(false);
   const nav = useNavigate();
+  const loc = useLocation();
   const pick = useRef<HTMLInputElement>(null);
 
+  useEffect(() => { if (loc.hash === "#new") document.getElementById("new")?.scrollIntoView({ behavior: "smooth" }); }, [loc.hash]);
+
   const loadDemo = async () => {
-    const d = await api.demoInfo();
-    setTitle(d.title); setJd(d.jd); setN(3); setFiles([]); setDemoNames(d.resumes);
+    try {
+      const d = await api.demoInfo();
+      setTitle(d.title); setJd(d.jd); setN(3); setFiles([]); setDemoNames(d.resumes); setTab("screen");
+      toast(`Demo loaded: ${d.resumes.length} sample resumes (all fictional)`);
+    } catch { toast("Could not reach the server. Is it running?", { tone: "error" }); }
   };
+
+  // Error prevention: reject wrong types, huge files and duplicates up front, and say why.
   const addFiles = (list: FileList | null) => {
     if (!list) return;
+    const incoming = Array.from(list);
+    const bad = incoming.filter((f) => !OK_EXT.test(f.name));
+    const big = incoming.filter((f) => OK_EXT.test(f.name) && f.size > MAX_MB * 1024 * 1024);
+    const fresh = incoming.filter((f) => OK_EXT.test(f.name) && f.size <= MAX_MB * 1024 * 1024 && !files.some((x) => x.name === f.name && x.size === f.size));
+    if (bad.length) toast(`Skipped ${bad.length} file(s): only PDF, DOCX or TXT`, { tone: "error" });
+    if (big.length) toast(`Skipped ${big.length} file(s) over ${MAX_MB} MB`, { tone: "error" });
     setDemoNames([]);
-    setFiles((f) => [...f, ...Array.from(list)]);
+    setFiles((f) => [...f, ...fresh]);
   };
+  const removeFile = (i: number) => {
+    const f = files[i];
+    setFiles(files.filter((_, j) => j !== i));
+    toast(`Removed ${f.name}`, { undo: () => setFiles((x) => [...x.slice(0, i), f, ...x.slice(i)]) });
+  };
+
+  const usingDemo = demoNames.length > 0 && files.length === 0;
+  const problems = {
+    title: !title.trim() ? "Add a role title so you can find this screening later." : "",
+    jd: jd.trim().length < 40 ? "Paste the job description (at least a few sentences)." : "",
+    files: !files.length && !usingDemo ? "Add at least one resume." : "",
+  };
+  const ready = !problems.title && !problems.jd && !problems.files;
+
   const start = async () => {
+    setTouched(true);
+    if (!ready || busy) return;
     setErr(""); setBusy(true);
     try {
-      if (demoNames.length && !files.length) {
+      if (usingDemo) {
         const { id } = await api.startDemo();
         return nav(`/runs/${id}`);
       }
@@ -43,189 +79,159 @@ export default function Home() {
       setErr((e as Error).message); setBusy(false);
     }
   };
-  const chips = demoNames.length ? demoNames.map((name) => ({ name, rm: undefined as undefined | (() => void) })) : files.map((f, i) => ({ name: f.name, rm: () => setFiles(files.filter((_, j) => j !== i)) }));
+  const clear = () => { setTitle(""); setJd(""); setFiles([]); setDemoNames([]); setTouched(false); setErr(""); };
+
+  const s = stats.data;
+  const chips = usingDemo ? demoNames.map((name) => ({ name, rm: undefined as undefined | (() => void) })) : files.map((f, i) => ({ name: f.name, rm: () => removeFile(i) }));
 
   return (
-    <div className="mx-auto max-w-[1180px]">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+    <div className="rise">
+      <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[28px] font-semibold">Recruitment Dashboard</h1>
-          <p className="text-muted">Screen resumes, verify candidate claims, and publish role briefs in one place.</p>
+          <h1 className="text-[34px] font-semibold tracking-tight">Dashboard</h1>
+          <p className="text-muted">Your hiring pipeline at a glance</p>
         </div>
-        {runs.data?.[0] && <Link to={`/runs/${runs.data[0].id}`} className="btn btn-ghost">Latest results</Link>}
+        {runs.data?.[0] && <Link to={`/runs/${runs.data[0].id}`} className="btn btn-ghost">Latest results ↗</Link>}
       </div>
 
-      <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <Stat label="Screenings run" value={stats.data?.screenings} note={`${runs.data?.filter((r) => r.status === "processing").length ?? 0} in progress`} />
-        <Stat label="Resumes analysed" value={stats.data?.resumes} note={`${stats.data?.linksCheckedPct ?? 0}% links checked`} />
-        <div className="card flex items-center justify-between p-6">
-          <div>
-            <div className="text-sm text-muted">Candidates shortlisted</div>
-            <div className="mt-3 text-4xl font-semibold">{stats.data?.shortlisted ?? "–"}</div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <div className="grid gap-6 md:grid-cols-2">
+            <section className="glass p-6">
+              <CardHead title="Total candidates" to="/screenings" />
+              {!s ? <Skeleton className="h-40" /> : (
+                <>
+                  <div className="mb-4 flex items-center gap-2"><span className="text-5xl font-semibold tracking-tight">{s.resumes}</span>{s.screeningsThisWeek > 0 && <Delta value={s.screeningsThisWeek} suffix=" runs this week" />}</div>
+                  <Bars items={[
+                    { label: "Shortlisted", value: s.shortlisted, color: "linear-gradient(180deg,#6b6cf0,#4f46e5)" },
+                    { label: "Not shortlisted", value: s.notShortlisted, color: "#b9b8f7" },
+                    { label: "Needs review", value: s.needsReview, color: "#ffffff" },
+                  ]} />
+                </>
+              )}
+            </section>
+            <section className="glass p-6">
+              <CardHead title="Avg shortlist score" to={runs.data?.[0] ? `/runs/${runs.data[0].id}` : undefined} action="View more">
+                <Info text="Average total score of the shortlisted candidates in your latest finished screening. The chip compares it with the screening before." />
+              </CardHead>
+              {!s ? <Skeleton className="h-40" /> : (
+                <>
+                  <div className="flex items-center gap-2"><span className="text-5xl font-semibold tracking-tight">{s.avgShortlistScore}%</span><Delta value={s.avgShortlistDelta} suffix="%" /></div>
+                  <div className="mt-1 flex justify-center"><Gauge value={s.avgShortlistScore} size={250} /></div>
+                </>
+              )}
+            </section>
           </div>
-          <Ring value={stats.data?.shortlistRate ?? 0} size={56} />
-        </div>
-      </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="card min-w-0 p-6">
-          <div className="mb-5 flex items-center justify-between">
-            <div className="inline-flex rounded-full border border-line bg-canvas p-1">
-              {(["screen", "post"] as const).map((t) => (
-                <button key={t} onClick={() => setTab(t)} className={`rounded-full px-5 py-2 text-sm font-medium ${tab === t ? "bg-ink text-white" : "text-muted"}`}>
-                  {t === "screen" ? "New screening" : "Job posting"}
-                </button>
-              ))}
-            </div>
-            <button onClick={loadDemo} className="text-sm font-medium text-brand hover:underline">⚡ Load demo data</button>
-          </div>
-
-          <label className="mb-1 block text-xs font-medium">Job role title</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Senior Frontend Developer" className="mb-4 w-full rounded-xl border border-line bg-canvas px-4 py-3 outline-none focus:border-brand" />
-          <label className="mb-1 block text-xs font-medium">Job description</label>
-          <textarea value={jd} onChange={(e) => setJd(e.target.value)} rows={6} placeholder="Paste the job description here…" className="mb-4 w-full resize-y rounded-xl border border-line bg-canvas px-4 py-3 outline-none focus:border-brand" />
-
-          {tab === "screen" ? (
-            <>
-              <div className="mb-4 flex items-center justify-between rounded-xl border border-line bg-canvas px-4 py-3">
-                <div>
-                  <div className="text-sm font-semibold">How many candidates to pick</div>
-                  <div className="text-sm text-muted">AI ranks all resumes and highlights the top shortlist.</div>
-                </div>
-                <div className="flex items-center gap-4 rounded-full border border-line bg-white px-3 py-1.5">
-                  <button onClick={() => setN(Math.max(1, n - 1))} className="px-1 text-lg">−</button>
-                  <span className="w-5 text-center font-medium">{n}</span>
-                  <button onClick={() => setN(Math.min(20, n + 1))} className="px-1 text-lg">+</button>
-                </div>
-              </div>
-              <div
-                onClick={() => pick.current?.click()}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => { e.preventDefault(); addFiles(e.dataTransfer.files); }}
-                className="mb-3 cursor-pointer rounded-2xl border-2 border-dashed border-slate-300 py-8 text-center hover:border-brand"
-              >
-                <div className="mx-auto mb-2 grid size-10 place-items-center rounded-full bg-brand-soft text-brand">↑</div>
-                <div className="font-medium">Drop candidate resumes here, or click to browse</div>
-                <div className="text-sm text-muted">PDF, DOCX or TXT, up to 25 MB each</div>
-                <input ref={pick} type="file" multiple accept=".pdf,.docx,.txt,.md" hidden onChange={(e) => addFiles(e.target.files)} />
-              </div>
-              <div className="mb-4 flex flex-wrap gap-2">
-                {chips.map((c) => (
-                  <span key={c.name} className="chip items-center gap-2 bg-brand-soft/60 px-3 py-1.5 text-ink">
-                    ▤ {c.name}
-                    {c.rm && <button onClick={c.rm} className="text-muted">×</button>}
-                  </span>
+          <section id="new" className="glass scroll-mt-24 p-6">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <div role="tablist" className="inline-flex rounded-full bg-slate-100/80 p-1 ring-1 ring-line">
+                {(["screen", "post"] as const).map((t) => (
+                  <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-full px-5 py-2 text-sm font-medium transition ${tab === t ? "bg-ink text-white shadow" : "text-slate-600 hover:text-ink"}`}>
+                    {t === "screen" ? "New screening" : "Job posting"}
+                  </button>
                 ))}
               </div>
-              {err && <p className="mb-3 text-sm text-red-600">{err}</p>}
-              <div className="flex justify-end">
-                <button onClick={start} disabled={busy || (!files.length && !demoNames.length)} className="btn btn-dark px-6 py-3">
-                  {busy ? <Spinner /> : "✦"} Start screening
-                </button>
+              <div className="flex items-center gap-4">
+                {(title || jd || files.length > 0 || demoNames.length > 0) && <button onClick={clear} className="text-sm text-muted hover:text-ink">Clear form</button>}
+                <button onClick={loadDemo} className="link">⚡ Load demo data</button>
               </div>
-            </>
-          ) : (
-            <PostingPanel title={title} jd={jd} />
-          )}
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-[1fr_auto]">
+              <div>
+                <label htmlFor="title" className="mb-1.5 block text-sm font-medium">Job role title</label>
+                <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Senior Frontend Developer" className="field" aria-invalid={touched && !!problems.title} />
+                {touched && problems.title && <p className="mt-1 text-xs text-red-600">{problems.title}</p>}
+              </div>
+              {tab === "screen" && (
+                <div>
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium">Shortlist size <Info text="How many candidates you want to end up with. Everyone is still ranked; you can change this later on the results page." /></span>
+                  <div className="flex items-center gap-3 rounded-2xl border border-line bg-white px-3 py-2">
+                    <button onClick={() => setN(Math.max(1, n - 1))} aria-label="Fewer" className="grid size-8 place-items-center rounded-full hover:bg-slate-100">−</button>
+                    <span className="w-6 text-center text-lg font-semibold" aria-live="polite">{n}</span>
+                    <button onClick={() => setN(Math.min(20, n + 1))} aria-label="More" className="grid size-8 place-items-center rounded-full hover:bg-slate-100">+</button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <label htmlFor="jd" className="mb-1.5 mt-4 flex items-center justify-between text-sm font-medium">
+              Job description <span className="font-normal text-muted">{jd.length > 0 && `${jd.trim().split(/\s+/).length} words`}</span>
+            </label>
+            <textarea id="jd" value={jd} onChange={(e) => setJd(e.target.value)} rows={5} placeholder="Paste the job description. Say what is a must-have (e.g. 'Must have 4+ years of React') so the rubric gets it right." className="field resize-y" aria-invalid={touched && !!problems.jd} />
+            {touched && problems.jd && <p className="mt-1 text-xs text-red-600">{problems.jd}</p>}
+
+            {tab === "screen" ? (
+              <div className="mt-5">
+                <div
+                  role="button" tabIndex={0} aria-label="Add resumes"
+                  onClick={() => pick.current?.click()} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && pick.current?.click()}
+                  onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+                  onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}
+                  className={`focus-ring cursor-pointer rounded-3xl border-2 border-dashed py-8 text-center transition ${drag ? "border-brand bg-brand-soft/60" : touched && problems.files ? "border-red-300 bg-red-50/40" : "border-slate-300 hover:border-brand hover:bg-white/60"}`}
+                >
+                  <div className="mx-auto mb-2 grid size-11 place-items-center rounded-2xl bg-brand-soft text-lg text-brand">⇪</div>
+                  <div className="font-medium">{drag ? "Drop to add" : "Drop resumes here, or click to browse"}</div>
+                  <div className="text-sm text-muted">PDF, DOCX or TXT · up to {MAX_MB} MB each · scanned images can't be read</div>
+                  <input ref={pick} type="file" multiple accept=".pdf,.docx,.txt,.md" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+                </div>
+                {touched && problems.files && <p className="mt-1 text-xs text-red-600">{problems.files}</p>}
+                {chips.length > 0 && (
+                  <div className="mt-3">
+                    <div className="mb-2 text-xs text-muted">{chips.length} resume{chips.length > 1 ? "s" : ""} {usingDemo ? "from the demo set" : "ready"}</div>
+                    <div className="flex flex-wrap gap-2">
+                      {chips.map((c) => (
+                        <span key={c.name} className="chip gap-2 bg-white px-3 py-1.5 text-ink ring-1 ring-line">
+                          <span className="text-brand">▤</span>{c.name}
+                          {c.rm && <button onClick={c.rm} aria-label={`Remove ${c.name}`} className="text-muted hover:text-red-600">×</button>}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {err && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
+                <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+                  <span className="text-xs text-muted">Each resume is scored separately and every score quotes the resume.</span>
+                  <button onClick={start} disabled={busy} className="btn btn-dark px-6 py-3">{busy ? <Spinner light /> : "✦"} {busy ? "Starting…" : "Start screening"}</button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-5"><PostingPanel title={title} jd={jd} /></div>
+            )}
+          </section>
         </div>
 
-        <div className="flex flex-col gap-6">
-          <div className="card p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-xl font-semibold">Recent screenings</h2>
-              <Link to="/screenings" className="text-sm text-brand">View all</Link>
-            </div>
-            <div className="flex flex-col gap-3">
-              {runs.data?.slice(0, 4).map((r) => (
-                <Link key={r.id} to={`/runs/${r.id}`} className="rounded-2xl border border-line bg-canvas p-3 hover:border-brand">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-semibold leading-tight">{r.title}</span>
-                    <StatusChip status={r.status === "done" ? "done" : r.status} />
-                  </div>
-                  <div className="mt-2 flex justify-between text-sm text-muted">
-                    <span>{new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
-                    <span>{r.status === "done" ? `Shortlisted ${r.shortlisted} · ` : ""}{r.resumes} resumes</span>
-                  </div>
-                </Link>
-              ))}
-              {runs.data?.length === 0 && <p className="text-sm text-muted">No screenings yet. Click “Load demo data” to try one.</p>}
-            </div>
-          </div>
+        <aside className="flex min-w-0 flex-col gap-6">
           <Assistant jd={jd} />
-        </div>
+          <section className="glass p-6">
+            <CardHead title="Recent screenings" to="/screenings" />
+            {!runs.data ? <div className="grid gap-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : runs.data.length === 0 ? (
+              <Empty title="No screenings yet" text="Load the demo data to see how it works in under a minute."><button onClick={loadDemo} className="btn btn-ghost">⚡ Load demo data</button></Empty>
+            ) : (
+              <ul className="flex flex-col divide-y divide-line">
+                {runs.data.slice(0, 5).map((r) => (
+                  <li key={r.id}>
+                    <Link to={`/runs/${r.id}`} className="flex items-center gap-3 rounded-2xl px-2 py-3 transition hover:bg-white/70">
+                      <Ring value={r.resumes ? Math.round((r.shortlisted / r.resumes) * 100) : 0} size={42} stroke={3.5} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium">{r.title}</div>
+                        <div className="text-xs text-muted">{fmtDate(r.createdAt)} · {r.shortlisted}/{r.resumes} shortlisted</div>
+                      </div>
+                      <StatusChip status={r.status} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          {s && s.contradicted > 0 && (
+            <section className="glass p-5 text-sm">
+              <div className="font-medium">Claims that didn't hold up</div>
+              <p className="mt-1 text-muted"><b className="text-red-600">{s.contradicted}</b> candidate{s.contradicted > 1 ? "s have" : " has"} a project claim contradicted by their own GitHub or live link. {s.linksCheckedPct}% of checked links were readable.</p>
+            </section>
+          )}
+        </aside>
       </div>
-    </div>
-  );
-}
-
-const Stat = ({ label, value, note }: { label: string; value?: number; note: string }) => (
-  <div className="card p-6">
-    <div className="text-sm text-muted">{label}</div>
-    <div className="mt-3 flex items-end justify-between">
-      <span className="text-4xl font-semibold">{value ?? "–"}</span>
-      <span className="text-sm text-muted">{note}</span>
-    </div>
-  </div>
-);
-
-export function Assistant({ jd, runId }: { jd: string; runId?: string }) {
-  const [q, setQ] = useState("");
-  const [a, setA] = useState("");
-  const [busy, setBusy] = useState(false);
-  const ask = async () => {
-    if (!q.trim()) return;
-    setBusy(true);
-    try { setA((await api.ask(q, jd, runId)).answer); } catch (e) { setA((e as Error).message); }
-    setBusy(false);
-  };
-  return (
-    <div className="rounded-3xl bg-night p-6 text-white">
-      <div className="mb-4 text-xs text-indigo-200">{runId ? "AI Screening Assistant" : "Live Assistant"}</div>
-      <h3 className="text-xl font-semibold">What can I help you with?</h3>
-      <p className="mt-2 text-sm text-indigo-200">Ask me to calibrate must-have skills, tighten the JD, or explain a ranking.</p>
-      {a && <div className="mt-4 max-h-56 overflow-auto whitespace-pre-wrap rounded-xl bg-white/10 p-3 text-sm">{a}</div>}
-      <div className="mt-4 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2">
-        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ask()} placeholder="Ask about this role…" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-indigo-300" />
-        <button onClick={ask} className="grid size-8 place-items-center rounded-full bg-brand">{busy ? <Spinner /> : "↑"}</button>
-      </div>
-    </div>
-  );
-}
-
-function PostingPanel({ title, jd }: { title: string; jd: string }) {
-  const [p, setP] = useState<Posting | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const [copied, setCopied] = useState(false);
-  const gen = async () => {
-    setBusy(true); setErr("");
-    try { setP(await api.posting(title, jd)); } catch (e) { setErr((e as Error).message); }
-    setBusy(false);
-  };
-  return (
-    <div>
-      <button onClick={gen} disabled={busy} className="btn btn-dark px-6 py-3">{busy ? <Spinner /> : "✦"} Generate job posting</button>
-      {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
-      {p && (
-        <div className="mt-5 grid gap-4">
-          {p.offline && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Offline mode: this is a basic reformat. Add an API key for a fully written posting.</p>}
-          <div className="rounded-2xl border border-line p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-lg font-semibold">Ready to publish</h3>
-              <button className="btn btn-ghost" onClick={() => { void navigator.clipboard.writeText(p.markdown); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied ✓" : "Copy"}</button>
-            </div>
-            <pre className="whitespace-pre-wrap font-sans text-sm leading-6">{p.markdown}</pre>
-          </div>
-          <div className="rounded-2xl border border-line p-5">
-            <h3 className="mb-3 text-lg font-semibold">Where to post it</h3>
-            <ul className="grid gap-2">
-              {p.platforms.map((x) => (
-                <li key={x.name} className="rounded-xl bg-canvas p-3 text-sm"><span className="font-semibold">{x.name}</span> <span className="text-muted">· {x.reason}</span></li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

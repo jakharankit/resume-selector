@@ -38,16 +38,42 @@ app.get("/api/runs", (_q, res) =>
 app.get("/api/stats", (_q, res) => {
   const runs = listRuns();
   const cands = runs.flatMap((r) => r.candidates);
+  const ranked = cands.filter((c) => c.rank);
   const checked = cands.filter((c) => c.verifications.length);
   const linked = checked.filter((c) => c.verifications.some((v) => v.status !== "could_not_check")).length;
   const shortlisted = cands.filter((c) => c.shortlisted).length;
+  const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0);
+  // Average score of the shortlist in the latest finished run vs the one before it.
+  const done = runs.filter((r) => r.status === "done");
+  const shortAvg = (i: number) => avg(done[i]?.candidates.filter((c) => c.shortlisted).map((c) => c.total) ?? []);
+  const weekAgo = Date.now() - 7 * 864e5;
   res.json({
     screenings: runs.length,
+    screeningsThisWeek: runs.filter((r) => Date.parse(r.createdAt) > weekAgo).length,
     resumes: cands.length,
     shortlisted,
+    notShortlisted: ranked.length - shortlisted,
+    needsReview: cands.filter((c) => c.status === "unreadable" || c.status === "error").length,
     shortlistRate: cands.length ? Math.round((shortlisted / cands.length) * 100) : 0,
     linksCheckedPct: checked.length ? Math.round((linked / checked.length) * 100) : 0,
+    avgShortlistScore: shortAvg(0),
+    avgShortlistDelta: done.length > 1 ? shortAvg(0) - shortAvg(1) : 0,
+    contradicted: cands.filter((c) => c.verifications.some((v) => v.status === "contradicted")).length,
   });
+});
+
+// Retry resumes that failed (e.g. the free LLM tier was busy). Re-runs the pipeline for those only.
+app.post("/api/runs/:id/retry", (req, res) => {
+  const run = getRun(req.params.id);
+  if (!run) return void res.status(404).json({ error: "Run not found" });
+  if (run.status === "processing") return void res.status(409).json({ error: "This run is still in progress" });
+  const failed = run.candidates.filter((c) => c.status === "error");
+  if (!failed.length) return void res.status(400).json({ error: "Nothing to retry" });
+  for (const c of failed) { c.status = "queued"; c.error = undefined; }
+  run.status = "processing"; run.error = undefined;
+  saveRun(run);
+  void processRun(run);
+  res.json({ ok: true, retried: failed.length });
 });
 
 // Create a run from uploaded files (multipart) — processing continues in the background.
@@ -162,4 +188,9 @@ function blankRun(title: string, jd: string, n: number): Run {
 
 const port = Number(process.env.PORT) || 8787;
 await initStore();
+// Runs interrupted by a server restart would stay "processing" forever: resume them.
+for (const r of listRuns().filter((r) => r.status === "processing")) {
+  for (const c of r.candidates) if (["scoring", "reading", "checking_links"].includes(c.status)) c.status = c.profile ? "done" : "queued";
+  void processRun(r);
+}
 app.listen(port, () => console.log(`HireLens API on http://localhost:${port}  [${getProvider().label}]`));

@@ -24,5 +24,5 @@ export interface Run {
   summary: { headline: string; bullets: string[] } | null;
 }
 export interface RunListItem { id: string; title: string; createdAt: string; status: string; resumes: number; shortlisted: number; stage: string }
-export interface Stats { screenings: number; resumes: number; shortlisted: number; shortlistRate: number; linksCheckedPct: number }
+export interface Stats { screenings: number; screeningsThisWeek: number; resumes: number; shortlisted: number; notShortlisted: number; needsReview: number; shortlistRate: number; linksCheckedPct: number; avgShortlistScore: number; avgShortlistDelta: number; contradicted: number }
 export interface Posting { title: string; summary: string; responsibilities: string[]; requirements: string[]; niceToHave: string[]; benefits: string[]; platforms: { name: string; reason: string }[]; markdown: string; offline: boolean }
