@@ -11,6 +11,7 @@ interface ProviderConfig {
   kind: ProviderKind;
   label: string; // shown in the UI, e.g. "Anthropic · claude-opus-5-5"
   model: string;
+  fallbacks?: string[]; // tried in order when the model is overloaded (503) or retired (404)
   baseUrl?: string;
   apiKey?: string;
 }
@@ -23,11 +24,13 @@ export function getProvider(): ProviderConfig {
     return { kind: "anthropic", label: `Anthropic · ${model}`, model };
   }
   if (env.GEMINI_API_KEY) {
-    const model = env.LLM_MODEL || "gemini-2.5-flash";
+    // Free tier: the "-latest" aliases follow Google's current models, so the app keeps working when one is retired.
+    const model = env.LLM_MODEL || "gemini-flash-lite-latest";
     return {
       kind: "openai-compatible",
       label: `Gemini · ${model}`,
       model,
+      fallbacks: ["gemini-3.5-flash-lite", "gemini-flash-latest"].filter((m) => m !== model),
       apiKey: env.GEMINI_API_KEY,
       baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     };
@@ -120,12 +123,17 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * honouring the Retry-After header when the provider sends one.
  */
 async function chatWithRetry(p: ProviderConfig, body: Record<string, unknown>, attempts = 6): Promise<Response> {
+  const models = [p.model, ...(p.fallbacks ?? [])];
+  let m = 0;
   for (let i = 0; ; i++) {
     const res = await fetch(`${p.baseUrl}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.apiKey}` },
-      body: JSON.stringify({ model: p.model, ...body }),
+      body: JSON.stringify({ model: models[m], ...body }),
+      signal: AbortSignal.timeout(120_000),
     });
+    // Overloaded (503) or retired (404) model: switch to the next one straight away.
+    if ((res.status === 503 || res.status === 404) && m < models.length - 1) { m++; continue; }
     if ((res.status !== 429 && res.status < 500) || i >= attempts - 1) return res;
     const retryAfter = Number(res.headers.get("retry-after"));
     await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 2000 * 2 ** i));
