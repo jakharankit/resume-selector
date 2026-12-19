@@ -6,7 +6,7 @@ AI resume screening web app for the SuperKreatives Buildathon (Unstop). A recrui
 - **Build window:** all coding happens between Sat 19 Dec 2026 10:00 AM IST and Sun 20 Dec 2026 10:00 AM IST. No code, scaffolding or commits outside it. Starter templates are allowed; a pre-built solution is not.
 - **Individual entry.** The owner must be able to explain every line in Round 2, including AI-written code. Keep code simple and commented where non-obvious.
 - **Public repo.** Never commit real resumes, API keys, `.env` files or passwords. Use `.env.example` and fake sample resumes only.
-- **Submission needs:** live URL (or a 1 to 2 min demo video, per the official brief), GitHub repo, short write-up (problem, solution, architecture), and a note on what was built by hand vs. by AI. Keep a running list in `docs/ai-vs-human.md`.
+- **Submission needs:** live URL (or a 3 min demo video), GitHub repo, short write-up (problem, solution, architecture), and a note on what was built by hand vs. by AI. Keep a running list in `docs/ai-vs-human.md`.
 - Commit often with clear messages; the history proves the work happened inside the window.
 
 ## Stack
