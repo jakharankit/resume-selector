@@ -1,6 +1,6 @@
 // The fixed, code-controlled pipeline for one screening run.
 import { z } from "zod";
-import { generateJSON, getProvider, isOffline } from "./llm.js";
+import { generateJSON, getProvider, isOffline, llmConcurrency } from "./llm.js";
 import { injectionWarning, unreadableReason } from "./parse.js";
 import { rankRun } from "./rank.js";
 import { buildRubric } from "./rubric.js";
@@ -36,7 +36,7 @@ export async function processRun(run: Run) {
     const todo = run.candidates.filter((c) => c.status === "queued");
 
     touch(run, `Scoring ${todo.length} resumes one by one (each in its own isolated call)`);
-    await mapLimit(todo, 4, async (c) => {
+    await mapLimit(todo, llmConcurrency(), async (c) => {
       try {
         c.status = "scoring"; saveRun(run);
         Object.assign(c, await scoreResume(c.text, rubric, run.title));

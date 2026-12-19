@@ -44,8 +44,23 @@ Build pages 1 to 3 first (a complete demo); add 4 and 5 only if time remains. De
 ## Keeping this file current
 Update CLAUDE.md whenever a decision, command, folder layout, env variable or rule changes. Add run/build/deploy commands here once they exist.
 
+## Folder layout
+- `server/src/` Express API: `index.ts` routes, `pipeline.ts` run orchestration, `llm.ts`, `rubric.ts`, `score.ts`, `evidence.ts`, `rank.ts`, `verify.ts`, `techs.ts`, `posting.ts`, `parse.ts`, `store.ts`, `demo.ts`
+- `client/src/` React app: `pages/Home.tsx`, `pages/Results.tsx`, `pages/Candidate.tsx`, `pages/Screenings.tsx`, `components/`
+- `docs/ai-vs-human.md` running list for the submission
+
 ## Commands
-(to be filled in during the build)
+- `npm install && npm run install:all` once
+- `npm run dev` runs API (:8787) and web (:5173, proxies /api)
+- `npm run typecheck`, `npm run build`
+
+## Env (server/.env, see .env.example)
+- One of `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENAI_API_KEY`; none = offline rule-based mode
+- `LLM_MODEL`, `LLM_CONCURRENCY` (default 2 on free tiers), `GITHUB_TOKEN` (raises GitHub rate limit), `MONGODB_URI` (optional)
 
 ## Decisions log
+- 2026-12-19: Built the whole app first, then iterate (user's call; skipped the hour-by-hour plan).
+- 2026-12-19: Storage = local JSON files with optional MongoDB mirror (no local Mongo on the Mac).
+- 2026-12-19: User has no paid key; default provider is the free Gemini API via its OpenAI-compatible endpoint, Groq as backup. Retries with backoff on 429/5xx.
+- 2026-12-19: Verification runs on the top 2N; each contradicted claim = -5 points (max -15), shown separately from the base score.
 - 2026-12-18: Repo created (jakharankit/resume-selector, public, empty). Stack as above, from the research doc.

@@ -89,28 +89,55 @@ export async function generateJSON<T extends z.ZodType>(
     return res.parsed_output as z.infer<T>;
   }
 
-  // OpenAI-compatible chat completions with a JSON schema response format.
-  const res = await fetch(`${p.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.apiKey}` },
-    body: JSON.stringify({
-      model: p.model,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: { name: "result", schema: z.toJSONSchema(schema) },
-      },
-    }),
-  });
+  // OpenAI-compatible chat completions (Gemini / Groq / OpenAI) with a JSON schema response format.
+  const jsonSchema = z.toJSONSchema(schema) as Record<string, unknown>;
+  delete jsonSchema.$schema; // some providers reject this key
+  const messages = [
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ];
+  let res = await chatWithRetry(p, { messages, response_format: { type: "json_schema", json_schema: { name: "result", schema: jsonSchema } } });
+  if (res.status === 400) {
+    // Provider/model without json_schema support: ask for plain JSON and put the schema in the prompt instead.
+    const hinted = [
+      { role: "system", content: `${system}\nReply with ONLY a JSON object matching this JSON Schema:\n${JSON.stringify(jsonSchema)}` },
+      { role: "user", content: user },
+    ];
+    res = await chatWithRetry(p, { messages: hinted, response_format: { type: "json_object" } });
+  }
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = (await res.json()) as { choices: { message: { content: string } }[] };
   const raw = data.choices?.[0]?.message?.content ?? "";
   // Some providers wrap JSON in ```json fences; strip them before parsing.
-  const cleaned = raw.replace(/^```(?:json)?\s*|\s*```$/g, "");
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
   return schema.parse(JSON.parse(cleaned));
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Free tiers (Gemini, Groq) have per-minute limits. On 429/503 we wait and retry with backoff,
+ * honouring the Retry-After header when the provider sends one.
+ */
+async function chatWithRetry(p: ProviderConfig, body: Record<string, unknown>, attempts = 6): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const res = await fetch(`${p.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.apiKey}` },
+      body: JSON.stringify({ model: p.model, ...body }),
+    });
+    if ((res.status !== 429 && res.status < 500) || i >= attempts - 1) return res;
+    const retryAfter = Number(res.headers.get("retry-after"));
+    await sleep(retryAfter > 0 ? retryAfter * 1000 : Math.min(30000, 2000 * 2 ** i));
+  }
+}
+
+/** How many resumes to score at once. Free tiers need a small number. */
+export function llmConcurrency(): number {
+  const fromEnv = Number(process.env.LLM_CONCURRENCY);
+  if (fromEnv > 0) return fromEnv;
+  const p = getProvider();
+  return p.kind === "anthropic" ? 4 : p.kind === "offline" ? 8 : 2;
 }
 
 /** Plain text answer (used by the assistant card). */
@@ -127,16 +154,11 @@ export async function generateText(system: string, user: string, maxTokens = 200
     });
     return res.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
   }
-  const res = await fetch(`${p.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${p.apiKey}` },
-    body: JSON.stringify({
-      model: p.model,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
-    }),
+  const res = await chatWithRetry(p, {
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user },
+    ],
   });
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`);
   const data = (await res.json()) as { choices: { message: { content: string } }[] };

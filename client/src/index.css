@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --color-ink: #141625;
+  --color-brand: #5b5ce6;
+  --color-brand-dark: #3525cd;
+  --color-brand-soft: #eef0ff;
+  --color-night: #1e1b4b;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-canvas: #f8f9fc;
+}
+
+body { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); }
+.card { background: white; border: 1px solid var(--color-line); border-radius: 20px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 8px 16px; font-size: 14px; font-weight: 500; cursor: pointer; transition: opacity .15s; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-dark { background: var(--color-ink); color: white; }
+.btn-brand { background: var(--color-brand); color: white; }
+.btn-ghost { background: white; border: 1px solid var(--color-line); color: var(--color-ink); }
+.chip { display: inline-flex; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 500; }
+mark.q { background: #eef0ff; color: #3525cd; border-radius: 3px; padding: 0 2px; }

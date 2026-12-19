@@ -1,0 +1,13 @@
+{
+  "name": "resume-selector",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -n api,web -c blue,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix client run build",
+    "typecheck": "npm --prefix server run typecheck && cd client && npx tsc -b"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}
