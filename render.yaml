@@ -4,7 +4,7 @@ services:
     name: hirelens
     runtime: node
     plan: free
-    buildCommand: npm --prefix server ci --include=dev && npm --prefix client ci && npm --prefix client run build
+    buildCommand: npm --prefix server ci --include=dev && npm --prefix client ci --include=dev && npm --prefix client run build
     startCommand: npm --prefix server start
     healthCheckPath: /api/health
     envVars:

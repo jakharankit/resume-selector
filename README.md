@@ -1,5 +1,7 @@
 # HireLens: AI HR Recruiter Agent
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/jakharankit/resume-selector)
+
 Paste a job description, choose how many people to shortlist, drop in resumes, and get a ranked shortlist where **every score quotes the resume line behind it** and **project claims are checked against the candidate's real GitHub repos and live demos**.
 
 Built for the SuperKreatives Buildathon.
