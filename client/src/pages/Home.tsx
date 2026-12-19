@@ -217,7 +217,11 @@ export default function Home() {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6">
-          <Assistant jd={jd} />
+          <Assistant jd={jd} title={title} onUseJd={(t, text) => {
+            if (t && !title.trim()) setTitle(t);
+            setJd(text); setRubric(null); setTab("screen");
+            document.getElementById("jd")?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }} />
           <section className="glass p-6">
             <CardHead title="Recent screenings" to="/screenings" />
             {!runs.data ? <div className="grid gap-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : runs.data.length === 0 ? (

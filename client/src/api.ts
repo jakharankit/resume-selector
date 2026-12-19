@@ -24,6 +24,8 @@ export const api = {
   retry: (id: string) => req<{ retried: number }>(`/api/runs/${id}/retry`, { method: "POST" }),
   setSize: (id: string, n: number) => req(`/api/runs/${id}/size`, json({ n })),
   posting: (title: string, jd: string) => req<Posting>("/api/posting", json({ title, jd })),
+  writeJd: (body: { title: string; notes?: string; jd?: string; mode: "write" | "improve" }) => req<{ text: string }>("/api/assistant/jd", json(body)),
+  questions: (title: string, jd: string) => req<{ text: string }>("/api/assistant/questions", json({ title, jd })),
   ask: (question: string, jd: string, runId?: string) => req<{ answer: string }>("/api/assistant", json({ question, jd, runId })),
   csvUrl: (id: string) => `${BASE}/api/runs/${id}/export.csv`,
 };

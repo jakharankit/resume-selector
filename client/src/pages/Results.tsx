@@ -168,7 +168,7 @@ export default function Results() {
               </label>
             </section>
           )}
-          {run.status === "done" && <Assistant jd={run.jd} runId={id} title="Ask about these candidates" />}
+          {run.status === "done" && <Assistant jd={run.jd} runId={id} />}
         </aside>
       </div>
 

@@ -61,6 +61,7 @@ Update CLAUDE.md whenever a decision, command, folder layout, env variable or ru
 - `LLM_MODEL`, `LLM_CONCURRENCY` (default 2 on free tiers), `GITHUB_TOKEN` (raises GitHub rate limit), `MONGODB_URI` (optional)
 
 ## Decisions log
+- 2026-12-19: Live Assistant does real work (user request): Write a JD from a job title (+ optional details), Improve my JD, Interview questions, Ask (uses the latest finished screening as context). Drafts are editable and "Use in my screening" drops them into the form. Endpoints `/api/assistant/jd`, `/api/assistant/questions`.
 - 2026-12-19: Blind mode (default on, `server/src/blind.ts`): name, email, phone, gender words, age and college are removed before the AI sees a resume; links stay for project checks; the real name is put back for the recruiter. Name-swap test: 28/28 swaps give identical AI input. Scores are cached by (requirements + resume text) in server/data/scores, so identical input always gets the identical score.
 - 2026-12-19: Requirements are editable before scoring (Home form, "Review requirements"); the edited rubric is sent with the run and validated by `parseRubric`.
 - 2026-12-19: Organiser may want "no API calls, Claude Code does the analysis". Added an opt-in `claude-code` provider (headless `claude -p`) behind the same llm.ts wrapper; Gemini stays default until the user confirms the format.
