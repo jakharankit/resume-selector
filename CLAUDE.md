@@ -50,7 +50,7 @@ Update CLAUDE.md whenever a decision, command, folder layout, env variable or ru
 - `docs/ai-vs-human.md` running list for the submission
 
 ## Commands
-- `npm install && npm run install:all` once
+- `npm install` once (also installs server and client), then `npm start` (same as `npm run dev`)
 - `npm run dev` runs API (:8787) and web (:5173, proxies /api)
 - `npm run typecheck`, `npm run build`
 - One-time: `claude` then `/login` (Claude Code is the AI). Demo runs on the owner's Mac; `render.yaml` still works for an API-key-only hosted copy

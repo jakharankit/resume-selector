@@ -18,13 +18,15 @@ Built for the SuperKreatives Buildathon.
 ## Run it locally
 HireLens uses **Claude Code on your computer as its AI brain**. Every AI step (requirements, scoring each resume, summaries, the assistant) runs as a headless `claude -p` call with a fixed JSON schema, using the Claude account you're signed in with. **No API key is needed.**
 
-```bash
-# once: install Claude Code (https://claude.com/claude-code), then sign in
-claude        # then type /login
+**Quick start** (Node 20+ and Claude Code, signed in with your own Claude account):
 
-npm install && npm run install:all
-npm run dev   # web on http://localhost:5173, API on :8787
+```bash
+git clone https://github.com/jakharankit/resume-selector.git && cd resume-selector && npm install && npm start
 ```
+Then open **http://localhost:5173**. `npm install` also installs the server and client, so that is the only setup. No API key, no `.env` file.
+
+Install Claude Code once if you don't have it (https://claude.com/claude-code), and sign in by running `claude` and typing `/login`. If the `claude` command isn't on your PATH, set `CLAUDE_BIN` to its full path.
+
 The header shows **Claude Code · sonnet** with a green dot when it's ready. If Claude Code isn't signed in yet, the app tells you and falls back to an API key from `server/.env` (e.g. a free `GEMINI_API_KEY`), or to offline keyword scoring if there's none, so the flow always works.
 
 ## Architecture
