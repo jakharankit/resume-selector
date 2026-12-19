@@ -47,7 +47,8 @@ export interface Profile {
   name: string;
   headline: string;
   location: string | null;
-  yearsExperience: number | null;
+  yearsExperience: number | null; // full-time only
+  internshipYears?: number | null;
   noticePeriod: string | null;
   links: string[];
   skills: string[];

@@ -31,6 +31,8 @@ interface RepoFacts {
   status: number;
   deps: { name: string; version: string; file: string }[];
   manifestFiles: string[];
+  manifestTotal: number; // dependency files found in the repo (we read at most 20)
+  scripts: { src: string; file: string }[]; // <script src> tags in the repo's HTML files (libraries loaded from a CDN)
   languages: string[];
   readme: string;
   meta: string; // e.g. "48 commits · last push 2026-11-02"
@@ -40,7 +42,7 @@ interface RepoFacts {
 /** Collect what a GitHub repo actually contains: dependencies, languages, README. */
 async function repoFacts(owner: string, repo: string): Promise<RepoFacts> {
   const url = `https://github.com/${owner}/${repo}`;
-  const facts: RepoFacts = { url, ok: false, status: 0, deps: [], manifestFiles: [], languages: [], readme: "", meta: "" };
+  const facts: RepoFacts = { url, ok: false, status: 0, deps: [], manifestFiles: [], manifestTotal: 0, scripts: [], languages: [], readme: "", meta: "" };
   try {
     const r = await get(`https://api.github.com/repos/${owner}/${repo}`, ghHeaders());
     facts.status = r.status;
@@ -64,13 +66,21 @@ async function repoFacts(owner: string, repo: string): Promise<RepoFacts> {
 
     // Find dependency files anywhere in the repo (monorepos keep them in sub-folders), shallowest first.
     let paths: string[] = MANIFESTS;
+    let htmlFiles: string[] = [];
     if (treeRes.ok) {
       const tree = (await treeRes.json()) as { tree: { path: string; type: string }[] };
+      // Small games/demos often load libraries from a CDN in index.html instead of package.json.
+      htmlFiles = tree.tree
+        .filter((t) => t.type === "blob" && /\.html?$/i.test(t.path) && !t.path.includes("node_modules"))
+        .map((t) => t.path)
+        .sort((a, b) => a.split("/").length - b.split("/").length)
+        .slice(0, 5);
       paths = tree.tree
         .filter((t) => t.type === "blob" && MANIFESTS.includes(t.path.split("/").pop()!) && !t.path.includes("node_modules"))
         .map((t) => t.path)
-        .sort((a, b) => a.split("/").length - b.split("/").length)
-        .slice(0, 8);
+        .sort((a, b) => a.split("/").length - b.split("/").length);
+      facts.manifestTotal = paths.length;
+      paths = paths.slice(0, 20);
     }
     await Promise.all(
       paths.map(async (p) => {
@@ -78,6 +88,13 @@ async function repoFacts(owner: string, repo: string): Promise<RepoFacts> {
         if (!res?.ok) return;
         facts.manifestFiles.push(p);
         facts.deps.push(...parseDeps(p, await res.text()));
+      }),
+    );
+    await Promise.all(
+      htmlFiles.map(async (p) => {
+        const res = await get(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${p}`).catch(() => null);
+        if (!res?.ok) return;
+        for (const m of (await res.text()).matchAll(/<script[^>]+src=["']([^"']+)["']/gi)) facts.scripts.push({ src: m[1].toLowerCase(), file: p });
       }),
     );
   } catch (e) {
@@ -99,6 +116,7 @@ async function repoFactsViaRaw(owner: string, repo: string, facts: RepoFacts): P
     if (!hits.length) continue;
     facts.ok = true;
     facts.meta = "read via raw files (GitHub API rate limited)";
+    facts.manifestTotal = hits.length;
     for (const h of hits) { facts.manifestFiles.push(h.p); facts.deps.push(...parseDeps(h.p, h.body)); }
     const readme = await get(`https://raw.githubusercontent.com/${owner}/${repo}/${branch}/README.md`).catch(() => null);
     if (readme?.ok) facts.readme = (await readme.text()).slice(0, 20000);
@@ -144,22 +162,47 @@ async function liveFacts(link: string): Promise<LiveFacts> {
 
 type Check = { tech: string; status: VerificationStatus; detail: string };
 
+const JS_LANGS = ["JavaScript", "TypeScript", "Vue", "Svelte", "Astro", "HTML", "CoffeeScript", "MDX"];
+const PY_LANGS = ["Python", "Jupyter Notebook"];
+const PY_FILES = ["requirements.txt", "pyproject.toml", "Pipfile"];
+const ecoFiles = (tech: Tech, f: RepoFacts) =>
+  f.manifestFiles.filter((m) => {
+    const name = m.split("/").pop()!;
+    return tech.eco === "py" ? PY_FILES.includes(name) : tech.eco === "any" ? true : name === "package.json";
+  });
+
+/**
+ * Only real, installable libraries can be "contradicted": if we read the matching dependency files
+ * (package.json for JS libraries, requirements.txt for Python) and the library is in none of them.
+ * Concepts (Jamstack, MDX, serverless, VR), languages and unknown names are never contradicted.
+ */
 function checkTechInRepo(claim: string, tech: Tech | undefined, f: RepoFacts): Check {
   const label = tech?.name ?? claim;
-  const depNames = tech ? tech.deps : [claim.toLowerCase()];
+  // Unknown names: try the usual package spellings ("Drizzle ORM" -> drizzle-orm, "Chakra UI" -> @chakra-ui/react).
+  const c = claim.toLowerCase().trim();
+  const depNames = tech ? tech.deps : [c, c.replace(/\s+/g, "-"), c.replace(/[\s.]+/g, ""), c.replace(/\.js$/, ""), `@${c.replace(/\s+/g, "-")}/react`];
   const dep = f.deps.find((d) => depNames.includes(d.name));
   if (dep) return { tech: label, status: "verified", detail: `${dep.name}${dep.version ? ` ${dep.version}` : ""} found in ${dep.file}` };
+  const cdnMarkers = (tech ? [...tech.deps, ...(tech.html ?? [])] : depNames).filter((m) => m.length > 3);
+  const script = f.scripts.find((s) => cdnMarkers.some((m) => s.src.includes(m)));
+  if (script) return { tech: label, status: "verified", detail: `Loaded with a <script> tag in ${script.file} (${script.src.slice(0, 80)})` };
   const lang = tech?.languages?.find((l) => f.languages.includes(l));
   if (lang) return { tech: label, status: "verified", detail: `GitHub reports ${lang} code in the repo` };
   const aliases = tech ? tech.aliases.map((a) => a.trim()) : [claim.toLowerCase()];
   const inReadme = aliases.some((a) => a.length > 3 && f.readme.toLowerCase().includes(a));
+  // The repo has no code at all in the tech's language (e.g. "React" on a pure C repo): that contradicts it.
+  const needs = tech?.languages ?? (tech?.eco === "py" ? PY_LANGS : tech && tech.eco !== "any" && tech.deps.length ? JS_LANGS : null);
+  if (needs && f.languages.length && !f.languages.some((l) => needs.includes(l)))
+    return { tech: label, status: "contradicted", detail: `Repo has no ${needs.slice(0, 2).join("/")} code (languages: ${f.languages.slice(0, 4).join(", ")})` };
+  if (!tech || !tech.deps.length)
+    return { tech: label, status: "claimed_only", detail: inReadme ? "Mentioned in the README; not something a dependency file can prove" : "Not something a dependency file can prove" };
+  const files = ecoFiles(tech, f);
+  if (!files.length) return { tech: label, status: "could_not_check", detail: "No matching dependency file in the repo" };
+  // Big monorepos: we may not have read the folder this project lives in, so don't accuse.
+  if (f.manifestTotal > f.manifestFiles.length)
+    return { tech: label, status: "could_not_check", detail: `Large repo (${f.manifestTotal} dependency files); ${tech.name} not in the ${f.manifestFiles.length} we read` };
   if (inReadme) return { tech: label, status: "claimed_only", detail: "Only mentioned in the README, not in any dependency file" };
-  // We read real dependency files and the tech is in none of them: that contradicts the claim.
-  if (f.manifestFiles.length && (tech?.deps.length ?? 1) > 0)
-    return { tech: label, status: "contradicted", detail: `Not in ${f.manifestFiles.slice(0, 3).join(", ")} (languages: ${f.languages.slice(0, 4).join(", ") || "none"})` };
-  if (tech?.languages && f.languages.length)
-    return { tech: label, status: "contradicted", detail: `Repo languages are ${f.languages.slice(0, 4).join(", ")}` };
-  return { tech: label, status: "could_not_check", detail: "No dependency file to check against" };
+  return { tech: label, status: "contradicted", detail: `Not in ${files.slice(0, 3).join(", ")}${files.length > 3 ? ` (+${files.length - 3} more)` : ""}` };
 }
 
 function checkTechOnSite(claim: string, tech: Tech | undefined, f: LiveFacts): Check {
@@ -170,7 +213,9 @@ function checkTechOnSite(claim: string, tech: Tech | undefined, f: LiveFacts): C
   return { tech: label, status: "could_not_check", detail: "Site loads, but bundled code hides which libraries it uses" };
 }
 
-const ORDER: VerificationStatus[] = ["verified", "contradicted", "could_not_check", "claimed_only"];
+// When a project has several links, keep the most favourable result: a claim is only "contradicted"
+// if every link we checked disagrees with it (e.g. a live site may use a library its linked repo doesn't).
+const ORDER: VerificationStatus[] = ["verified", "could_not_check", "claimed_only", "contradicted"];
 const best = (a: Check, b: Check) => (ORDER.indexOf(a.status) <= ORDER.indexOf(b.status) ? a : b);
 
 export async function verifyProject(p: Project): Promise<Verification> {
@@ -184,16 +229,23 @@ export async function verifyProject(p: Project): Promise<Verification> {
   const repoFactsList = await Promise.all(repos.slice(0, 2).map((r) => repoFacts(r.owner, r.repo)));
   const siteFactsList = await Promise.all(sites.slice(0, 2).map(liveFacts));
 
-  const claims = p.techClaims.length ? p.techClaims : [p.name];
+  // One check per technology: "Three.js" and "threejs" are the same claim.
+  const seen = new Set<string>();
+  const claims = (p.techClaims.length ? p.techClaims : [p.name]).filter((c) => {
+    const key = (findTech(c)?.name ?? c).toLowerCase().trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const checks: Check[] = claims.map((claim) => {
     const tech = findTech(claim);
     let result: Check | null = null;
     for (const f of repoFactsList) {
-      const c: Check = f.ok ? checkTechInRepo(claim, tech, f) : { tech: tech?.name ?? claim, status: f.status === 404 ? "contradicted" : "could_not_check", detail: f.error ?? "Repo unavailable" };
+      const c: Check = f.ok ? checkTechInRepo(claim, tech, f) : { tech: tech?.name ?? claim, status: "could_not_check", detail: f.status === 404 ? "Repo not found: it may be private or deleted" : f.error ?? "Repo unavailable" };
       result = result ? best(result, c) : c;
     }
     for (const f of siteFactsList) {
-      const c: Check = f.ok ? checkTechOnSite(claim, tech, f) : { tech: tech?.name ?? claim, status: f.dead ? "contradicted" : "could_not_check", detail: `Live link did not load (${f.error})` };
+      const c: Check = f.ok ? checkTechOnSite(claim, tech, f) : { tech: tech?.name ?? claim, status: "could_not_check", detail: f.dead ? `Live link no longer loads (${f.error}); old demos often expire` : `Live link did not load (${f.error})` };
       result = result ? best(result, c) : c;
     }
     return result ?? { tech: tech?.name ?? claim, status: "claimed_only", detail: "No usable link" };

@@ -18,6 +18,13 @@
    - Error recovery: friendly error states with "Try again" / "Retry failed".
    - Help: ⓘ tooltips on scores, must-haves, rubric and gauge.
 
+## Fixed after the 21 real-resume test (run 0bc47b09 vs aff2df93)
+- Unchecked claims (dead demo links, private repos, big monorepos) no longer cost points. Platane went from -10 to 0; Daniel Groen's expired demo domain is neutral.
+- Only real libraries can be contradicted: Jamstack, MDX, "serverless", VR are no longer marked contradicted. Three.js is checked once. CDN script tags and A-Frame (built on Three.js) count as proof.
+- Internships are listed separately and count at most half toward experience (Joao: 3.1 yrs full-time + 1.25 yrs internships).
+- Result: 0 contradictions in the top 10 of the real set, while the demo set still catches Aarav's Three.js claim and a React claim on a pure C repo.
+- Known limit: each run builds its own rubric from the JD, so scores can shift a few points between two runs of the same set.
+
 ## Still open (most important first)
 1. **Not deployed yet.** Needs API on Render/Railway (env: `GEMINI_API_KEY`, `GITHUB_TOKEN`) and the web on Vercel (`VITE_API_URL`). Free Render sleeps; wake it before the demo.
 2. **Scoring quality on the free "lite" model.** Mostly right, but it sometimes quotes a weak line (e.g. a 3D project line as "testing" evidence). The bigger free model was slow/overloaded during testing. Options: try `LLM_MODEL=gemini-flash-latest`, or add a short second-pass check.

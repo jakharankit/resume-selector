@@ -208,7 +208,7 @@ function CandidateCard({ c, runId, picked, toggle }: { c: Candidate; runId: stri
             {c.decision === "shortlist" && <span className="chip bg-brand text-white">✓ You shortlisted</span>}
             {c.decision === "reject" && <span className="chip bg-slate-200 text-slate-700">You passed</span>}
           </div>
-          <div className="truncate text-sm text-muted">{[p?.headline, p?.yearsExperience != null ? `${p.yearsExperience} yrs` : null, p?.location, p?.noticePeriod ? `Notice: ${p.noticePeriod}` : null].filter(Boolean).join(" · ")}</div>
+          <div className="truncate text-sm text-muted">{[p?.headline, p?.yearsExperience != null ? `${p.yearsExperience} yrs${p.internshipYears ? ` + ${p.internshipYears} intern` : ""}` : null, p?.location, p?.noticePeriod ? `Notice: ${p.noticePeriod}` : null].filter(Boolean).join(" · ")}</div>
         </div>
         <Ring value={c.total} size={56} />
       </div>

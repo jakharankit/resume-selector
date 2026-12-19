@@ -2,6 +2,9 @@ import "dotenv/config";
 import cors from "cors";
 import express from "express";
 import multer from "multer";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { DEMO_JD, DEMO_RESUMES, DEMO_TITLE } from "./demo.js";
 import { generateText, getProvider, isOffline } from "./llm.js";
 import { fileToText } from "./parse.js";
@@ -184,6 +187,13 @@ function blankRun(title: string, jd: string, n: number): Run {
     shortlistSize: Math.max(1, Math.min(50, n || 3)), status: "processing", stage: "Queued",
     provider: getProvider().label, rubric: null, candidates: [], summary: null,
   };
+}
+
+// In production the API also serves the built website (client/dist), so one service is enough.
+const webDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "client", "dist");
+if (fs.existsSync(webDir)) {
+  app.use(express.static(webDir));
+  app.get(/^(?!\/api\/).*/, (_q, res) => res.sendFile(path.join(webDir, "index.html")));
 }
 
 const port = Number(process.env.PORT) || 8787;

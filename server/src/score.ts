@@ -11,7 +11,8 @@ const ScoreSchema = z.object({
     name: z.string(),
     headline: z.string().describe("Current or most recent title"),
     location: z.string().nullable(),
-    yearsExperience: z.number().nullable().describe("Total professional years, from dates or as stated"),
+    yearsExperience: z.number().nullable().describe("Full-time professional years only, from dates or as stated. Do NOT include internships, part-time student jobs, freelance gigs while studying, or academic projects"),
+    internshipYears: z.number().nullable().describe("Total time in internships / student roles, in years (e.g. 0.5). null if none"),
     noticePeriod: z.string().nullable(),
     links: z.array(z.string()).describe("Every URL or domain in the resume (GitHub, portfolio, LinkedIn, demos)"),
     skills: z.array(z.string()),
@@ -55,6 +56,7 @@ Rules:
 - Judge only job-related evidence. Ignore name, gender, age, photo, college prestige, nationality.
 - Every evidenceQuote must be copied exactly from the resume (one line or sentence, no paraphrasing, no "..."). If nothing supports a criterion, score 0 and use "".
 - Score 0-4: 0 no evidence, 1 only listed as a keyword, 2 some hands-on use, 3 strong repeated use, 4 exceptional with measurable impact.
+- Internships and student roles are not full-time experience: for any years-of-experience criterion or must-have, count them at half weight at most, and say so in the reasoning.
 - Give exactly one entry in "criteria" for every rubric criterion id, and one "mustHaves" entry for every criterion marked mustHave.`;
 
 type Scored = Pick<Candidate, "profile" | "scores" | "mustHaves" | "strengths" | "gaps" | "interviewQuestions" | "summary">;
@@ -128,6 +130,7 @@ export function offlineProfile(text: string): Profile {
     headline: lines[1] ?? "",
     location: loc && loc.length < 40 ? loc : null,
     yearsExperience: years ? Number(years[1]) : null,
+    internshipYears: null,
     noticePeriod: notice ? notice[1].trim() : null,
     links: urls,
     skills: (sections.SKILLS ?? []).join(", ").split(/,\s*/).map((s) => s.trim()).filter(Boolean).slice(0, 20),

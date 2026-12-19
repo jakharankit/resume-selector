@@ -1,0 +1,18 @@
+# Render blueprint: one free web service that runs the API and serves the website.
+services:
+  - type: web
+    name: hirelens
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix server ci --include=dev && npm --prefix client ci && npm --prefix client run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_API_KEY
+        sync: false   # paste your key in the Render dashboard
+      - key: GITHUB_TOKEN
+        sync: false   # optional, raises GitHub API limit for project checks
+      - key: MONGODB_URI
+        sync: false   # optional, keeps screenings across restarts

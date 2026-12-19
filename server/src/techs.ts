@@ -7,6 +7,7 @@ export interface Tech {
   deps: string[]; // package names in package.json / requirements.txt / go.mod etc.
   languages?: string[]; // GitHub language names that prove it
   html?: string[]; // markers visible in a live site's HTML
+  eco?: "npm" | "py" | "any"; // which dependency file can prove it (default npm)
 }
 
 export const TECHS: Tech[] = [
@@ -14,7 +15,8 @@ export const TECHS: Tech[] = [
   { name: "Next.js", aliases: ["next.js", "nextjs", "next 14", "next 13", "app router"], deps: ["next"], html: ["/_next/", "__next_data__", "__next"] },
   { name: "TypeScript", aliases: ["typescript", " ts "], deps: ["typescript"], languages: ["TypeScript"] },
   { name: "JavaScript", aliases: ["javascript"], deps: [], languages: ["JavaScript"] },
-  { name: "Three.js", aliases: ["three.js", "threejs", "three js", "webgl", "react-three-fiber", "r3f", "3d"], deps: ["three", "@react-three/fiber", "@react-three/drei"], html: ["three.module", "three.min.js", "webgl"] },
+  { name: "Three.js", aliases: ["three.js", "threejs", "three js", "webgl", "react-three-fiber", "r3f", "3d"], deps: ["three", "@react-three/fiber", "@react-three/drei", "aframe", "@google/model-viewer"], html: ["three.module", "three.min.js", "webgl", "aframe"] },
+  { name: "A-Frame", aliases: ["a-frame", "aframe"], deps: ["aframe"], html: ["aframe"] },
   { name: "Vue", aliases: ["vue", "vue.js", "nuxt"], deps: ["vue", "nuxt"], languages: ["Vue"], html: ["data-v-", "__nuxt"] },
   { name: "Angular", aliases: ["angular"], deps: ["@angular/core"], html: ["ng-version"] },
   { name: "Svelte", aliases: ["svelte", "sveltekit"], deps: ["svelte", "@sveltejs/kit"], languages: ["Svelte"] },
@@ -26,24 +28,24 @@ export const TECHS: Tech[] = [
   { name: "Playwright", aliases: ["playwright"], deps: ["@playwright/test", "playwright"] },
   { name: "Jest", aliases: ["jest"], deps: ["jest"] },
   { name: "Cypress", aliases: ["cypress"], deps: ["cypress"] },
-  { name: "Node.js", aliases: ["node.js", "nodejs", "node"], deps: ["express", "fastify", "koa", "@nestjs/core"] },
+  { name: "Node.js", aliases: ["node.js", "nodejs", "node"], deps: [], languages: ["JavaScript", "TypeScript"] },
   { name: "Express", aliases: ["express"], deps: ["express"] },
-  { name: "MongoDB", aliases: ["mongodb", "mongo", "mongoose"], deps: ["mongodb", "mongoose", "pymongo"] },
-  { name: "PostgreSQL", aliases: ["postgres", "postgresql"], deps: ["pg", "psycopg2", "psycopg2-binary", "prisma"] },
+  { name: "MongoDB", eco: "any", aliases: ["mongodb", "mongo", "mongoose"], deps: ["mongodb", "mongoose", "pymongo"] },
+  { name: "PostgreSQL", eco: "any", aliases: ["postgres", "postgresql"], deps: ["pg", "psycopg2", "psycopg2-binary", "prisma"] },
   { name: "Python", aliases: ["python"], deps: [], languages: ["Python", "Jupyter Notebook"] },
-  { name: "Django", aliases: ["django"], deps: ["django"] },
-  { name: "Flask", aliases: ["flask"], deps: ["flask"] },
-  { name: "FastAPI", aliases: ["fastapi"], deps: ["fastapi"] },
-  { name: "TensorFlow", aliases: ["tensorflow", "keras"], deps: ["tensorflow", "keras"] },
-  { name: "PyTorch", aliases: ["pytorch", "torch"], deps: ["torch", "pytorch"] },
-  { name: "scikit-learn", aliases: ["scikit-learn", "sklearn"], deps: ["scikit-learn", "sklearn"] },
+  { name: "Django", eco: "py", aliases: ["django"], deps: ["django"] },
+  { name: "Flask", eco: "py", aliases: ["flask"], deps: ["flask"] },
+  { name: "FastAPI", eco: "py", aliases: ["fastapi"], deps: ["fastapi"] },
+  { name: "TensorFlow", eco: "py", aliases: ["tensorflow", "keras"], deps: ["tensorflow", "keras"] },
+  { name: "PyTorch", eco: "py", aliases: ["pytorch", "torch"], deps: ["torch", "pytorch"] },
+  { name: "scikit-learn", eco: "py", aliases: ["scikit-learn", "sklearn"], deps: ["scikit-learn", "sklearn"] },
   { name: "Go", aliases: ["golang", " go "], deps: [], languages: ["Go"] },
   { name: "Rust", aliases: ["rust"], deps: [], languages: ["Rust"] },
   { name: "Java", aliases: ["java ", "spring boot", "spring"], deps: [], languages: ["Java", "Kotlin"] },
-  { name: "Flutter", aliases: ["flutter", "dart"], deps: ["flutter"], languages: ["Dart"] },
+  { name: "Flutter", aliases: ["flutter", "dart"], deps: [], languages: ["Dart"] },
   { name: "Docker", aliases: ["docker"], deps: [], languages: ["Dockerfile"] },
   { name: "Kubernetes", aliases: ["kubernetes", "k8s"], deps: [] },
-  { name: "AWS", aliases: ["aws", "amazon web services", "lambda", "s3"], deps: ["aws-sdk", "@aws-sdk/client-s3", "boto3"] },
+  { name: "AWS", eco: "any", aliases: ["aws", "amazon web services", "lambda", "s3"], deps: ["aws-sdk", "@aws-sdk/client-s3", "boto3"] },
   { name: "Firebase", aliases: ["firebase"], deps: ["firebase", "firebase-admin"] },
   { name: "Socket.IO", aliases: ["socket.io", "websocket", "websockets", "real-time"], deps: ["socket.io", "socket.io-client", "ws"] },
   { name: "Framer Motion", aliases: ["framer motion", "framer-motion"], deps: ["framer-motion", "motion"] },

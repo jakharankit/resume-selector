@@ -99,14 +99,16 @@ export async function generateJSON<T extends z.ZodType>(
     { role: "system", content: system },
     { role: "user", content: user },
   ];
-  let res = await chatWithRetry(p, { messages, max_tokens: maxTokens, response_format: { type: "json_schema", json_schema: { name: "result", schema: jsonSchema } } });
+  // temperature 0 = the same resume gets the same score on a re-run (OpenAI's reasoning models only accept the default).
+  const temp = p.label.startsWith("OpenAI") ? {} : { temperature: 0 };
+  let res = await chatWithRetry(p, { messages, max_tokens: maxTokens, ...temp, response_format: { type: "json_schema", json_schema: { name: "result", schema: jsonSchema } } });
   if (res.status === 400) {
     // Provider/model without json_schema support: ask for plain JSON and put the schema in the prompt instead.
     const hinted = [
       { role: "system", content: `${system}\nReply with ONLY a JSON object matching this JSON Schema:\n${JSON.stringify(jsonSchema)}` },
       { role: "user", content: user },
     ];
-    res = await chatWithRetry(p, { messages: hinted, max_tokens: maxTokens, response_format: { type: "json_object" } });
+    res = await chatWithRetry(p, { messages: hinted, max_tokens: maxTokens, ...temp, response_format: { type: "json_object" } });
   }
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = (await res.json()) as { choices: { message: { content: string } }[] };

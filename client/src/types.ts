@@ -4,7 +4,7 @@ export interface CriterionScore { criterionId: string; name: string; weight: num
 export interface MustHaveResult { criterionId: string; name: string; status: "pass" | "fail" | "unknown"; evidence: Evidence }
 export interface Project { name: string; description: string; techClaims: string[]; links: string[] }
 export interface Profile {
-  name: string; headline: string; location: string | null; yearsExperience: number | null; noticePeriod: string | null;
+  name: string; headline: string; location: string | null; yearsExperience: number | null; internshipYears?: number | null; noticePeriod: string | null;
   links: string[]; skills: string[]; achievements: string[]; projects: Project[];
   experience: { role: string; company: string; period: string; highlights: string[] }[];
 }

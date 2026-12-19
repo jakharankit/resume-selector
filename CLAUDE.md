@@ -53,12 +53,16 @@ Update CLAUDE.md whenever a decision, command, folder layout, env variable or ru
 - `npm install && npm run install:all` once
 - `npm run dev` runs API (:8787) and web (:5173, proxies /api)
 - `npm run typecheck`, `npm run build`
+- Deploy: push to GitHub, then on Render choose New > Blueprint and pick this repo (`render.yaml`); set `GEMINI_API_KEY` (and optionally `GITHUB_TOKEN`) in the dashboard
 
 ## Env (server/.env, see .env.example)
 - One of `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENAI_API_KEY`; none = offline rule-based mode
 - `LLM_MODEL`, `LLM_CONCURRENCY` (default 2 on free tiers), `GITHUB_TOKEN` (raises GitHub rate limit), `MONGODB_URI` (optional)
 
 ## Decisions log
+- 2026-12-19: Project checks only call a claim "contradicted" for a real library missing from the matching dependency files (or a repo with no code in that language). Concepts (Jamstack, MDX, VR), dead demo links, private/404 repos and big monorepos are neutral. CDN `<script>` tags count as proof; A-Frame implies Three.js. With several links, the most favourable result wins. Duplicate claims are merged.
+- 2026-12-19: Internships are tracked separately (`internshipYears`) and count at most half toward years-of-experience criteria. LLM calls use temperature 0 so re-runs are steadier.
+- 2026-12-19: Deploy as ONE Render web service (`render.yaml`): the API serves `client/dist`, so no separate Vercel app or CORS setup is needed.
 - 2026-12-19: Gemini default is `gemini-flash-lite-latest` (2.5-flash is retired for new keys; bigger flash models were slow/overloaded). Fallbacks on 503/404, 60s timeout per call.
 - 2026-12-19: UI rebuilt to the user's reference (Dribbble "Hire Gin"): top pill nav, glass cards, segmented gauge, glowing navy assistant; assistant sits at the top of the Home right column. Nielsen heuristics applied; see docs/audit.md.
 - 2026-12-19: Built the whole app first, then iterate (user's call; skipped the hour-by-hour plan).

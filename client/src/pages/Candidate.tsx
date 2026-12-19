@@ -37,7 +37,7 @@ export default function CandidatePage() {
             <Avatar name={p?.name} size={60} />
             <div className="min-w-0">
               <h1 className="text-[28px] font-semibold tracking-tight">{p?.name ?? c.fileName}</h1>
-              <p className="text-muted">{[p?.headline, p?.location, p?.yearsExperience != null ? `${p.yearsExperience} yrs exp` : null, p?.noticePeriod ? `${p.noticePeriod} notice` : null].filter(Boolean).join(" · ")}</p>
+              <p className="text-muted">{[p?.headline, p?.location, p?.yearsExperience != null ? `${p.yearsExperience} yrs exp${p.internshipYears ? ` (+${p.internshipYears} yrs internships)` : ""}` : null, p?.noticePeriod ? `${p.noticePeriod} notice` : null].filter(Boolean).join(" · ")}</p>
             </div>
           </div>
           <div className="mt-5 flex flex-wrap items-center gap-2">
