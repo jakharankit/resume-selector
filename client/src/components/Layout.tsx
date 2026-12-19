@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { ConfirmHost, Info, Toaster, useAsync } from "./ui";
@@ -9,7 +10,9 @@ const NAV = [
 ];
 
 export default function Layout() {
-  const { data: health } = useAsync(() => api.health(), []);
+  const { data: health, reload } = useAsync(() => api.health(), []);
+  // Re-check every 30 s so the pill turns green as soon as Claude Code is signed in.
+  useEffect(() => { const t = setInterval(reload, 30_000); return () => clearInterval(t); }, [reload]);
   const nav = useNavigate();
   const loc = useLocation();
   const newScreening = () => {
@@ -33,11 +36,7 @@ export default function Layout() {
             ))}
           </nav>
           <div className="hidden items-center gap-2 lg:flex">
-            <span className={`chip gap-1.5 bg-white/80 px-3 py-1.5 ring-1 ring-line ${health?.offline ? "text-amber-700" : "text-slate-600"}`}>
-              <span className={`size-2 rounded-full ${!health ? "bg-slate-300" : health.offline ? "bg-amber-500" : "bg-emerald-500"}`} />
-              {health ? (health.offline ? "Offline mode" : health.provider.replace(/^(\w+) · /, "$1 · ")) : "Connecting…"}
-              {health?.offline && <Info text="No AI key found, so scores use simple keyword matching. Add GEMINI_API_KEY to server/.env and restart the server for full AI scoring." />}
-            </span>
+            <EnginePill health={health} />
           </div>
           <button onClick={newScreening} className="btn btn-dark ml-auto shrink-0 md:ml-0">＋ <span className="hidden sm:inline">New screening</span><span className="sm:hidden">New</span></button>
         </div>
@@ -47,5 +46,25 @@ export default function Layout() {
       <Toaster />
       <ConfirmHost />
     </div>
+  );
+}
+
+/** Shows which AI is doing the work. Claude Code on this computer is the default brain. */
+function EnginePill({ health }: { health: Awaited<ReturnType<typeof api.health>> | null }) {
+  if (!health) return <span className="chip bg-white/80 px-3 py-1.5 text-slate-500 ring-1 ring-line"><span className="size-2 rounded-full bg-slate-300" />Connecting…</span>;
+  const ready = health.claudeCode === "ready";
+  const fallback = health.offline ? "keyword matching (offline)" : health.provider;
+  const text = ready ? health.provider : health.claudeCode === "checking" ? "Checking Claude Code…" : health.claudeCode === "signed-out" ? "Claude Code: sign-in needed" : "Claude Code not found";
+  const help = ready
+    ? "Every AI step runs on Claude Code on this computer. No API key is used."
+    : health.claudeCode === "signed-out"
+      ? `Open Terminal, run: claude  then type /login and sign in. This turns green within 30 seconds. Until then the app uses ${fallback}.`
+      : `Install Claude Code (https://claude.com/claude-code), then run claude and /login. Until then the app uses ${fallback}.`;
+  return (
+    <span className={`chip gap-1.5 bg-white/80 px-3 py-1.5 ring-1 ring-line ${ready ? "text-slate-600" : "text-amber-700"}`}>
+      <span className={`size-2 rounded-full ${ready ? "bg-emerald-500" : "bg-amber-500"}`} />
+      {text}
+      <Info text={help} />
+    </span>
   );
 }

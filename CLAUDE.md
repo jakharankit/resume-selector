@@ -45,7 +45,7 @@ Build pages 1 to 3 first (a complete demo); add 4 and 5 only if time remains. De
 Update CLAUDE.md whenever a decision, command, folder layout, env variable or rule changes. Add run/build/deploy commands here once they exist.
 
 ## Folder layout
-- `server/src/` Express API: `index.ts` routes, `pipeline.ts` run orchestration, `llm.ts`, `rubric.ts`, `score.ts`, `evidence.ts`, `rank.ts`, `verify.ts`, `techs.ts`, `posting.ts`, `parse.ts`, `store.ts`, `demo.ts`
+- `server/src/` Express API: `index.ts` routes, `pipeline.ts` run orchestration, `llm.ts`, `claudecode.ts`, `blind.ts`, `rubric.ts`, `score.ts`, `evidence.ts`, `rank.ts`, `verify.ts`, `techs.ts`, `posting.ts`, `parse.ts`, `store.ts`, `demo.ts`
 - `client/src/` React app: `pages/Home.tsx`, `pages/Results.tsx`, `pages/Candidate.tsx`, `pages/Screenings.tsx`, `components/`
 - `docs/ai-vs-human.md` running list for the submission
 
@@ -53,14 +53,15 @@ Update CLAUDE.md whenever a decision, command, folder layout, env variable or ru
 - `npm install && npm run install:all` once
 - `npm run dev` runs API (:8787) and web (:5173, proxies /api)
 - `npm run typecheck`, `npm run build`
-- Deploy: push to GitHub, then on Render choose New > Blueprint and pick this repo (`render.yaml`); set `GEMINI_API_KEY` (and optionally `GITHUB_TOKEN`) in the dashboard
+- One-time: `claude` then `/login` (Claude Code is the AI). Demo runs on the owner's Mac; `render.yaml` still works for an API-key-only hosted copy
 
 ## Env (server/.env, see .env.example)
-- One of `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENAI_API_KEY`; none = offline rule-based mode
-- Or `LLM_PROVIDER=claude-code` (no key): every AI step runs the local Claude Code CLI headless (`claude -p --json-schema`, no tools). Needs Claude Code installed and signed in on that machine; `CLAUDE_BIN` if `claude` isn't on PATH
+- Default brain: Claude Code on this computer, no key. `server/src/claudecode.ts` finds `claude` (PATH, usual folders, or the desktop app's copy), checks sign-in at startup and every 30 s, and runs `claude -p --json-schema` with no tools, no MCP, no settings, in a temp folder. `CLAUDE_MODEL` (default sonnet), `CLAUDE_BIN`, `LLM_PROVIDER=api` to skip it
+- Fallback if Claude Code isn't signed in: one of `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENAI_API_KEY`; none = offline rule-based mode
 - `LLM_MODEL`, `LLM_CONCURRENCY` (default 2 on free tiers), `GITHUB_TOKEN` (raises GitHub rate limit), `MONGODB_URI` (optional)
 
 ## Decisions log
+- 2026-12-20: User chose "website with Claude Code as the brain" (organiser: no external API calls, built on Claude Code). Claude Code is now the default engine; API keys are only a fallback when it isn't signed in. No public deploy needed; the demo runs locally.
 - 2026-12-19: Live Assistant does real work (user request): Write a JD from a job title (+ optional details), Improve my JD, Interview questions, Ask (uses the latest finished screening as context). Drafts are editable and "Use in my screening" drops them into the form. Endpoints `/api/assistant/jd`, `/api/assistant/questions`.
 - 2026-12-19: Blind mode (default on, `server/src/blind.ts`): name, email, phone, gender words, age and college are removed before the AI sees a resume; links stay for project checks; the real name is put back for the recruiter. Name-swap test: 28/28 swaps give identical AI input. Scores are cached by (requirements + resume text) in server/data/scores, so identical input always gets the identical score.
 - 2026-12-19: Requirements are editable before scoring (Home form, "Review requirements"); the edited rubric is sent with the run and validated by `parseRubric`.

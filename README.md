@@ -1,13 +1,12 @@
 # HireLens: AI HR Recruiter Agent
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/jakharankit/resume-selector)
 
 Paste a job description, choose how many people to shortlist, drop in resumes, and get a ranked shortlist where **every score quotes the resume line behind it** and **project claims are checked against the candidate's real GitHub repos and live demos**.
 
 Built for the SuperKreatives Buildathon.
 
 ## What it does
-- **Isolated scoring:** each resume is scored in its own LLM call against a weighted rubric generated from the JD (fixed JSON schema).
+- **Isolated scoring:** each resume is scored in its own Claude Code call against a weighted rubric generated from the JD (fixed JSON schema).
 - **Evidence check in code:** every quoted line must exist in the resume. A score whose quote can't be found is capped at 1/4 and flagged.
 - **Ranking in code:** weighted totals, must-have gating (pass / fail / unknown; unknown is not fail) and the top-N shortlist are computed in plain TypeScript, not by the model.
 - **Deep project verification for finalists:** follows GitHub and live-demo links, reads `package.json` / `requirements.txt` / languages / README, and labels each claim **Verified**, **Claimed only**, **Contradicted** or **Could not check**, with how it was checked and the source link. Contradicted claims cost 5 points each.
@@ -17,12 +16,16 @@ Built for the SuperKreatives Buildathon.
 - **Load demo data** button: 7 fictional resumes, one with a hidden prompt-injection line.
 
 ## Run it locally
+HireLens uses **Claude Code on your computer as its AI brain**. Every AI step (requirements, scoring each resume, summaries, the assistant) runs as a headless `claude -p` call with a fixed JSON schema, using the Claude account you're signed in with. **No API key is needed.**
+
 ```bash
+# once: install Claude Code (https://claude.com/claude-code), then sign in
+claude        # then type /login
+
 npm install && npm run install:all
-cp server/.env.example server/.env   # add a free GEMINI_API_KEY (https://aistudio.google.com/apikey)
-npm run dev                          # web on http://localhost:5173, API on :8787
+npm run dev   # web on http://localhost:5173, API on :8787
 ```
-Without any key the app runs in **offline mode** (rule-based keyword scoring) so the whole flow still works.
+The header shows **Claude Code · sonnet** with a green dot when it's ready. If Claude Code isn't signed in yet, the app tells you and falls back to an API key from `server/.env` (e.g. a free `GEMINI_API_KEY`), or to offline keyword scoring if there's none, so the flow always works.
 
 ## Architecture
 ```
@@ -34,6 +37,7 @@ client/ (React + Vite + Tailwind)  ──/api──▶  server/ (Express + TypeS
                                                ├─ rank.ts      weighted totals, must-have gate, shortlist
                                                ├─ verify.ts    GitHub / live-link checks for finalists
                                                ├─ posting.ts   JD → job posting + platforms
-                                               ├─ llm.ts       Anthropic / Gemini / Groq / OpenAI wrapper, retries
+                                               ├─ llm.ts       one wrapper: Claude Code (default) or an API key, JSON schema
+                                               ├─ claudecode.ts finds `claude`, checks sign-in, runs `claude -p`
                                                └─ store.ts     JSON files, optional MongoDB mirror
 ```

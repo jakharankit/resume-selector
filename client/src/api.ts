@@ -10,7 +10,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (body: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 export const api = {
-  health: () => req<{ provider: string; offline: boolean }>("/api/health"),
+  health: () => req<{ provider: string; offline: boolean; claudeCode: "checking" | "ready" | "signed-out" | "missing" }>("/api/health"),
   stats: () => req<Stats>("/api/stats"),
   runs: () => req<RunListItem[]>("/api/runs"),
   run: (id: string) => req<Run>(`/api/runs/${id}`),

@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEMO_JD, DEMO_RESUMES, DEMO_TITLE } from "./demo.js";
 import { generateText, getProvider, isOffline } from "./llm.js";
+import { claudeState, probeClaude } from "./claudecode.js";
 import { fileToText } from "./parse.js";
 import { newCandidate, processRun } from "./pipeline.js";
 import { makePosting } from "./posting.js";
@@ -27,7 +28,7 @@ const wrap = (fn: express.RequestHandler): express.RequestHandler => (req, res, 
 // Candidate text is large; list views omit it.
 const light = (r: Run) => ({ ...r, candidates: r.candidates.map(({ text, ...c }) => c) });
 
-app.get("/api/health", (_q, res) => res.json({ ok: true, provider: getProvider().label, offline: isOffline() }));
+app.get("/api/health", (_q, res) => res.json({ ok: true, provider: getProvider().label, offline: isOffline(), claudeCode: claudeState() }));
 
 app.get("/api/runs", (_q, res) =>
   res.json(
@@ -279,6 +280,8 @@ if (fs.existsSync(webDir)) {
 
 const port = Number(process.env.PORT) || 8787;
 await initStore();
+// Check Claude Code before resuming work, so resumed runs use it if it's signed in.
+if (process.env.LLM_PROVIDER !== "api") console.log(`Claude Code: ${await probeClaude()}`);
 // Runs interrupted by a server restart would stay "processing" forever: resume them.
 for (const r of listRuns().filter((r) => r.status === "processing")) {
   for (const c of r.candidates) if (["scoring", "reading", "checking_links"].includes(c.status)) c.status = c.profile ? "done" : "queued";
