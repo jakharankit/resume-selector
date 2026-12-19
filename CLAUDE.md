@@ -57,9 +57,11 @@ Update CLAUDE.md whenever a decision, command, folder layout, env variable or ru
 
 ## Env (server/.env, see .env.example)
 - One of `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENAI_API_KEY`; none = offline rule-based mode
+- Or `LLM_PROVIDER=claude-code` (no key): every AI step runs the local Claude Code CLI headless (`claude -p --json-schema`, no tools). Needs Claude Code installed and signed in on that machine; `CLAUDE_BIN` if `claude` isn't on PATH
 - `LLM_MODEL`, `LLM_CONCURRENCY` (default 2 on free tiers), `GITHUB_TOKEN` (raises GitHub rate limit), `MONGODB_URI` (optional)
 
 ## Decisions log
+- 2026-12-19: Organiser may want "no API calls, Claude Code does the analysis". Added an opt-in `claude-code` provider (headless `claude -p`) behind the same llm.ts wrapper; Gemini stays default until the user confirms the format.
 - 2026-12-19: Results are written for non-recruiters (organiser feedback): verdict in words computed in code (Strong / Good / Partial / Weak match, Missing an essential), a one-line plain summary, "Why they fit" and "Worth checking" lists where every reason quotes a checked resume line, requirement ratings in words with the proof line shown on demand. Pattern taken from Workday HiredScore, Pinpoint and Greenhouse (categories with explanations, not bare numbers).
 - 2026-12-19: Same JD -> same rubric (cached in server/data/rubrics by JD hash), so re-runs score against identical requirements. The scorer gets today's date ("Present"), and a must-have "fail" is turned into "unknown" when the same requirement is rated Strong or better.
 - 2026-12-19: Project checks only call a claim "contradicted" for a real library missing from the matching dependency files (or a repo with no code in that language). Concepts (Jamstack, MDX, VR), dead demo links, private/404 repos and big monorepos are neutral. CDN `<script>` tags count as proof; A-Frame implies Three.js. With several links, the most favourable result wins. Duplicate claims are merged.

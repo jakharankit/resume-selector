@@ -1,11 +1,12 @@
 // One small wrapper around the LLM. Every call returns JSON validated against a Zod schema.
-// Provider order: Anthropic (ANTHROPIC_API_KEY) > OpenAI-compatible (Gemini / Groq / OpenAI) > offline.
+// Provider order: Claude Code CLI (LLM_PROVIDER=claude-code) > Anthropic (ANTHROPIC_API_KEY) > OpenAI-compatible (Gemini / Groq / OpenAI) > offline.
 // "offline" means no key is set: callers fall back to rule-based logic so the app still works end to end.
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { spawn } from "node:child_process";
 import { z } from "zod";
 
-type ProviderKind = "anthropic" | "openai-compatible" | "offline";
+type ProviderKind = "anthropic" | "claude-code" | "openai-compatible" | "offline";
 
 interface ProviderConfig {
   kind: ProviderKind;
@@ -19,6 +20,12 @@ interface ProviderConfig {
 // Read env on every call so a key added to .env (and a server restart) is picked up.
 export function getProvider(): ProviderConfig {
   const env = process.env;
+  // LLM_PROVIDER=claude-code: no API key; every call runs the local Claude Code CLI headless (`claude -p`),
+  // using the signed-in Claude account on this machine. Opt-in, because it only works where Claude Code is installed.
+  if (env.LLM_PROVIDER === "claude-code") {
+    const model = env.LLM_MODEL || "sonnet";
+    return { kind: "claude-code", label: `Claude Code · ${model}`, model };
+  }
   if (env.ANTHROPIC_API_KEY) {
     const model = env.ANTHROPIC_MODEL || "claude-opus-5-5";
     return { kind: "anthropic", label: `Anthropic · ${model}`, model };
@@ -76,6 +83,15 @@ export async function generateJSON<T extends z.ZodType>(
 ): Promise<z.infer<T>> {
   const p = getProvider();
   if (p.kind === "offline") throw new Error("No LLM configured");
+
+  if (p.kind === "claude-code") {
+    const jsonSchema = z.toJSONSchema(schema) as Record<string, unknown>;
+    delete jsonSchema.$schema;
+    const out = await claudeCode(p.model, system, user, jsonSchema);
+    // --json-schema puts the validated object in `structured_output`; fall back to parsing the text reply.
+    const value = out.structured_output ?? JSON.parse(String(out.result ?? "").trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    return schema.parse(value);
+  }
 
   if (p.kind === "anthropic") {
     const effort = (process.env.LLM_EFFORT as "low" | "medium" | "high") || "low";
@@ -164,10 +180,35 @@ export function llmConcurrency(): number {
   return p.kind === "anthropic" ? 4 : p.kind === "offline" ? 8 : 2;
 }
 
+/**
+ * Run Claude Code headless: `claude -p` with no tools (it only reads the text we pass), no saved session,
+ * and optionally a JSON schema for the answer. The prompt goes in on stdin so long resumes are safe.
+ */
+async function claudeCode(model: string, system: string, user: string, jsonSchema?: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const bin = process.env.CLAUDE_BIN || "claude";
+  const args = ["-p", "--output-format", "json", "--model", model, "--system-prompt", system, "--tools", "", "--no-session-persistence"];
+  if (jsonSchema) args.push("--json-schema", JSON.stringify(jsonSchema));
+  const { stdout, code } = await new Promise<{ stdout: string; code: number | null }>((resolve, reject) => {
+    const child = spawn(bin, args, { stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.on("error", (e) => reject(new Error(`Could not start Claude Code (${bin}): ${e.message}`)));
+    child.on("close", (c) => resolve({ stdout: out, code: c }));
+    const timer = setTimeout(() => child.kill(), 180_000);
+    child.on("close", () => clearTimeout(timer));
+    child.stdin.end(user);
+  });
+  let res: Record<string, unknown>;
+  try { res = JSON.parse(stdout); } catch { throw new Error(`Claude Code exited (${code}) without a JSON reply`); }
+  if (res.is_error) throw new Error(`Claude Code: ${String(res.result ?? res.api_error ?? "error").slice(0, 200)}`);
+  return res;
+}
+
 /** Plain text answer (used by the assistant card). */
 export async function generateText(system: string, user: string, maxTokens = 2000): Promise<string> {
   const p = getProvider();
   if (p.kind === "offline") throw new Error("No LLM configured");
+  if (p.kind === "claude-code") return String((await claudeCode(p.model, system, user)).result ?? "").trim();
   if (p.kind === "anthropic") {
     const res = await anthropic().messages.create({
       model: p.model,
