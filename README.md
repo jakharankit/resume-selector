@@ -27,7 +27,7 @@ Then open **http://localhost:5173**. `npm install` also installs the server and 
 
 Install Claude Code once if you don't have it (https://claude.com/claude-code), and sign in by running `claude` and typing `/login`. If the `claude` command isn't on your PATH, set `CLAUDE_BIN` to its full path.
 
-The header shows **Claude Code · sonnet** with a green dot when it's ready. If Claude Code isn't signed in yet, the app tells you and falls back to an API key from `server/.env` (e.g. a free `GEMINI_API_KEY`), or to offline keyword scoring if there's none, so the flow always works.
+The header shows **Claude Code · sonnet** with a green dot when it's ready. If Claude Code isn't signed in yet, the app tells you and can use an optional API key from `server/.env` as a fallback, or offline keyword scoring if there is none, so the flow always works.
 
 ## Architecture
 ```
