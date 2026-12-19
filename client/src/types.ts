@@ -27,3 +27,5 @@ export interface Run {
 export interface RunListItem { id: string; title: string; createdAt: string; status: string; resumes: number; shortlisted: number; stage: string }
 export interface Stats { screenings: number; screeningsThisWeek: number; resumes: number; shortlisted: number; notShortlisted: number; needsReview: number; shortlistRate: number; linksCheckedPct: number; avgShortlistScore: number; avgShortlistDelta: number; contradicted: number }
 export interface Posting { title: string; summary: string; responsibilities: string[]; requirements: string[]; niceToHave: string[]; benefits: string[]; platforms: { name: string; reason: string }[]; markdown: string; offline: boolean }
+
+export interface ShortlistedItem { runId: string; role: string; date: string; blind: boolean; applicants: number; candidate: Candidate }

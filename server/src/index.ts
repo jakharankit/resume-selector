@@ -148,6 +148,28 @@ app.post("/api/runs/:id/candidates/:cid/decision", (req, res) => {
   res.json({ ok: true });
 });
 
+// Everyone the recruiter marked "Shortlist", across all screenings, with the role they were picked for.
+// The resume text is left out to keep the response small.
+function shortlistedPeople() {
+  return listRuns().flatMap((run) =>
+    run.candidates.filter((c) => c.decision === "shortlist").map((c) => ({
+      runId: run.id, role: run.title, date: run.createdAt, blind: !!run.blind, applicants: run.candidates.filter((x) => x.rank).length,
+      candidate: { ...c, text: "" },
+    })));
+}
+app.get("/api/shortlisted", (_q, res) => res.json(shortlistedPeople()));
+app.get("/api/shortlisted.csv", (_q, res) => {
+  const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["Role", "Name", "Match %", "Rank", "Of applicants", "Years experience", "Location", "Why they fit", "Worth checking", "Screened on", "Resume file"];
+  const rows = shortlistedPeople().map(({ role, date, applicants, candidate: c }) => [
+    role, c.profile?.name ?? c.fileName, c.total, c.rank ?? "", applicants, c.profile?.yearsExperience ?? "", c.profile?.location ?? "",
+    (c.reasons?.map((r) => r.point) ?? c.strengths).join("; "), (c.concerns?.map((r) => r.point) ?? c.gaps).join("; "), date.slice(0, 10), c.fileName,
+  ]);
+  res.setHeader("Content-Type", "text/csv");
+  res.setHeader("Content-Disposition", 'attachment; filename="shortlisted.csv"');
+  res.send([head, ...rows].map((r) => r.map(q).join(",")).join("\n"));
+});
+
 app.delete("/api/runs/:id", (req, res) => { deleteRun(req.params.id); res.json({ ok: true }); });
 
 app.get("/api/runs/:id/export.csv", (req, res) => {

@@ -5,6 +5,7 @@ import { ConfirmHost, Info, Toaster, useAsync } from "./ui";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: "▦" },
+  { to: "/shortlisted", label: "Shortlisted", icon: "★" },
   { to: "/screenings", label: "Screenings", icon: "☰" },
   { to: "/posting", label: "Job posting", icon: "✎" },
 ];
@@ -35,7 +36,7 @@ export default function Layout() {
               </NavLink>
             ))}
           </nav>
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="hidden items-center gap-2 xl:flex">
             <EnginePill health={health} />
           </div>
           <button onClick={newScreening} className="btn btn-dark ml-auto shrink-0 md:ml-0">＋ <span className="hidden sm:inline">New screening</span><span className="sm:hidden">New</span></button>

@@ -12,7 +12,7 @@ Built for the SuperKreatives Buildathon.
 - **Deep project verification for finalists:** follows GitHub and live-demo links, reads `package.json` / `requirements.txt` / languages / README, and labels each claim **Verified**, **Claimed only**, **Contradicted** or **Could not check**, with how it was checked and the source link. Contradicted claims cost 5 points each.
 - **Prompt-injection defence:** resume text is treated as data; hidden "rank me first" text is flagged to the recruiter.
 - **Job posting generator:** JD to a ready-to-publish posting plus 3-5 recommended platforms.
-- **Recruiter stays in charge:** Shortlist / Not a fit buttons, compare 2-3 side by side, CSV export, delete a run.
+- **Recruiter stays in charge:** "Invite to interview" / "Not a fit" buttons, a **Shortlisted** page that groups everyone you chose by role (with spreadsheet export), compare 2-3 side by side, CSV export, delete a run.
 - **Load demo data** button: 7 fictional resumes, one with a hidden prompt-injection line.
 
 ## Run it locally
