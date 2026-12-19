@@ -1,5 +1,9 @@
 // Steps 3-5: for ONE resume (isolated call), extract a profile and score every criterion with a quoted line.
 // The model only gives per-criterion scores and quotes. Code checks the quotes and computes totals (see rank.ts).
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { generateJSON, isOffline } from "./llm.js";
 import { checkQuote, resumeLines } from "./evidence.js";
@@ -73,8 +77,23 @@ Rules:
 
 type Scored = Pick<Candidate, "profile" | "scores" | "mustHaves" | "strengths" | "gaps" | "interviewQuestions" | "summary" | "oneLiner" | "reasons" | "concerns">;
 
+// The AI is not perfectly repeatable: the same resume can move by one step on one requirement between calls.
+// So a result is cached by (requirements + resume text). Re-running a screening, or scoring two blind resumes
+// that differ only by name (identical after redaction), gives exactly the same answer.
+const CACHE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "scores");
+
 export async function scoreResume(text: string, rubric: Rubric, jdTitle: string): Promise<Scored> {
   if (isOffline()) return offlineScore(text, rubric);
+  const key = crypto.createHash("sha1").update(JSON.stringify(rubric.criteria) + "\n" + jdTitle + "\n" + text).digest("hex").slice(0, 20);
+  const file = path.join(CACHE, `${key}.json`);
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, "utf8")) as Scored;
+  const result = await scoreFresh(text, rubric, jdTitle);
+  fs.mkdirSync(CACHE, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(result));
+  return result;
+}
+
+async function scoreFresh(text: string, rubric: Rubric, jdTitle: string): Promise<Scored> {
   const rubricText = rubric.criteria
     .map((c) => `- id: ${c.id} | ${c.name} | weight ${c.weight}${c.mustHave ? " | MUST HAVE" : ""} | ${c.description}`)
     .join("\n");

@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import Assistant from "../components/Assistant";
 import PostingPanel from "../components/PostingPanel";
+import RubricEditor from "../components/RubricEditor";
+import type { Rubric } from "../types";
 import { Bars, CardHead, Delta, Empty, fmtDate, Gauge, Info, Ring, Skeleton, Spinner, StatusChip, toast, useAsync } from "../components/ui";
 
 const MAX_MB = 25;
@@ -21,6 +23,8 @@ export default function Home() {
   const [err, setErr] = useState("");
   const [touched, setTouched] = useState(false);
   const [drag, setDrag] = useState(false);
+  const [blind, setBlind] = useState(true);
+  const [rubric, setRubric] = useState<Rubric | null>(null);
   const nav = useNavigate();
   const loc = useLocation();
   const pick = useRef<HTMLInputElement>(null);
@@ -30,7 +34,7 @@ export default function Home() {
   const loadDemo = async () => {
     try {
       const d = await api.demoInfo();
-      setTitle(d.title); setJd(d.jd); setN(3); setFiles([]); setDemoNames(d.resumes); setTab("screen");
+      setTitle(d.title); setJd(d.jd); setN(3); setFiles([]); setDemoNames(d.resumes); setRubric(null); setTab("screen");
       toast(`Demo loaded: ${d.resumes.length} sample resumes (all fictional)`);
     } catch { toast("Could not reach the server. Is it running?", { tone: "error" }); }
   };
@@ -60,6 +64,8 @@ export default function Home() {
     files: !files.length && !usingDemo ? "Add at least one resume." : "",
   };
   const ready = !problems.title && !problems.jd && !problems.files;
+  // Drop requirement rows the recruiter left empty.
+  const cleanRubric = () => (rubric ? { criteria: rubric.criteria.filter((c) => c.name.trim()) } : null);
 
   const start = async () => {
     setTouched(true);
@@ -67,11 +73,13 @@ export default function Home() {
     setErr(""); setBusy(true);
     try {
       if (usingDemo) {
-        const { id } = await api.startDemo();
+        const { id } = await api.startDemo({ blind, rubric: cleanRubric() });
         return nav(`/runs/${id}`);
       }
       const fd = new FormData();
-      fd.set("title", title); fd.set("jd", jd); fd.set("n", String(n));
+      fd.set("title", title); fd.set("jd", jd); fd.set("n", String(n)); fd.set("blind", String(blind));
+      const r = cleanRubric();
+      if (r) fd.set("rubric", JSON.stringify(r));
       files.forEach((f) => fd.append("resumes", f));
       const { id } = await api.create(fd);
       nav(`/runs/${id}`);
@@ -79,7 +87,7 @@ export default function Home() {
       setErr((e as Error).message); setBusy(false);
     }
   };
-  const clear = () => { setTitle(""); setJd(""); setFiles([]); setDemoNames([]); setTouched(false); setErr(""); };
+  const clear = () => { setTitle(""); setJd(""); setFiles([]); setDemoNames([]); setRubric(null); setTouched(false); setErr(""); };
 
   const s = stats.data;
   const chips = usingDemo ? demoNames.map((name) => ({ name, rm: undefined as undefined | (() => void) })) : files.map((f, i) => ({ name: f.name, rm: () => removeFile(i) }));
@@ -158,7 +166,7 @@ export default function Home() {
             <label htmlFor="jd" className="mb-1.5 mt-4 flex items-center justify-between text-sm font-medium">
               Job description <span className="font-normal text-muted">{jd.length > 0 && `${jd.trim().split(/\s+/).length} words`}</span>
             </label>
-            <textarea id="jd" value={jd} onChange={(e) => setJd(e.target.value)} rows={5} placeholder="Paste the job description. Say what is a must-have (e.g. 'Must have 4+ years of React') so the rubric gets it right." className="field resize-y" aria-invalid={touched && !!problems.jd} />
+            <textarea id="jd" value={jd} onChange={(e) => { setJd(e.target.value); if (rubric) setRubric(null); }} rows={5} placeholder="Paste the job description. Say what is a must-have (e.g. 'Must have 4+ years of React') so the rubric gets it right." className="field resize-y" aria-invalid={touched && !!problems.jd} />
             {touched && problems.jd && <p className="mt-1 text-xs text-red-600">{problems.jd}</p>}
 
             {tab === "screen" ? (
@@ -189,6 +197,13 @@ export default function Home() {
                     </div>
                   </div>
                 )}
+                <div className="mt-5 grid gap-3">
+                  <RubricEditor jd={jd} rubric={rubric} setRubric={setRubric} />
+                  <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white/60 px-4 py-3 ring-1 ring-line">
+                    <input type="checkbox" checked={blind} onChange={(e) => setBlind(e.target.checked)} className="mt-0.5 size-4 accent-brand" />
+                    <span className="text-sm"><b className="font-medium">Blind screening</b> <span className="text-muted">— the AI never sees names, email, phone, gender, age or college, so it judges skills only. You still see the names.</span></span>
+                  </label>
+                </div>
                 {err && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{err}</p>}
                 <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
                   <span className="text-xs text-muted">Each resume is scored separately and every score quotes the resume.</span>
@@ -226,8 +241,8 @@ export default function Home() {
           </section>
           {s && s.contradicted > 0 && (
             <section className="glass p-5 text-sm">
-              <div className="font-medium">Claims that didn't hold up</div>
-              <p className="mt-1 text-muted"><b className="text-red-600">{s.contradicted}</b> candidate{s.contradicted > 1 ? "s have" : " has"} a project claim contradicted by their own GitHub or live link. {s.linksCheckedPct}% of checked links were readable.</p>
+              <div className="font-medium">Projects that didn't match their code</div>
+              <p className="mt-1 text-muted"><b className="text-red-600">{s.contradicted}</b> candidate{s.contradicted > 1 ? "s" : ""} listed a project whose linked code doesn't use what the resume says. We could open {s.linksCheckedPct}% of the links we tried.</p>
             </section>
           )}
         </aside>

@@ -20,7 +20,7 @@ export interface Candidate {
 }
 export interface Rubric { criteria: { id: string; name: string; description: string; weight: number; mustHave: boolean; keywords: string[] }[] }
 export interface Run {
-  id: string; createdAt: string; title: string; jd: string; shortlistSize: number; status: "processing" | "done" | "error";
+  id: string; createdAt: string; title: string; jd: string; shortlistSize: number; blind?: boolean; status: "processing" | "done" | "error";
   stage: string; provider: string; rubric: Rubric | null; candidates: Candidate[]; error?: string;
   summary: { headline: string; bullets: string[] } | null;
 }

@@ -30,11 +30,14 @@
 - Candidate page: verdict + score + rank, the same two lists with the resume line behind each point, requirements rated in words (Excellent ... Not shown) with "Show proof", project checks summarised in one sentence, full profile collapsed.
 - AI fixes found while testing: the model didn't know today's date, so "2021-Present" was under-counted and a 4.8-year React dev failed a "4+ years" must-have. Fixed with the date in the prompt, a "close calls are unknown" rule and a code consistency check. Two demo re-runs now give the same top 3 in the same order.
 
+## Fairness and control
+- Name-swap test (CLAUDE.md asks for it). Without blind mode, swapping only the name moved Kavya's score from 34 to 28 once and back again on the next try. Feeding the AI the exact same text twice moved it by the same amount, so the swing is the AI's own randomness, not the name. With blind mode on, the AI gets byte-identical text for all 28 name swaps tested, and the score cache gives identical scores.
+- Blind mode is on by default and shows on the results page.
+- Requirements can be reviewed and edited (renamed, re-weighted, made must-have, removed, added) before scoring.
+
 ## Still open (most important first)
 1. **Not deployed yet.** Needs API on Render/Railway (env: `GEMINI_API_KEY`, `GITHUB_TOKEN`) and the web on Vercel (`VITE_API_URL`). Free Render sleeps; wake it before the demo.
 2. **Scoring quality on the free "lite" model.** Mostly right, but it sometimes quotes a weak line (e.g. a 3D project line as "testing" evidence). The bigger free model was slow/overloaded during testing. Options: try `LLM_MODEL=gemini-flash-latest`, or add a short second-pass check.
-3. **Rubric is not editable before scoring** (CLAUDE.md asks for this).
-4. **Blind mode not built**, and the name-swap fairness test hasn't been run yet.
 5. **"Compare top 2N in one call" step not built**; ranking uses per-resume scores only (which is more explainable, but differs from the plan).
 6. **No login.** Anyone with the URL can see all runs. Fine for a demo, not for real use.
 7. **Free-tier limits.** Each run uses about N+3 AI calls; heavy testing can hit the daily cap.

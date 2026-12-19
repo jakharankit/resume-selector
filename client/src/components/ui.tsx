@@ -273,5 +273,5 @@ export const LEVEL: { label: string; tone: Tone }[] = [
   { label: "Strong", tone: "green" },
   { label: "Excellent", tone: "green" },
 ];
-export const importance = (w: number) => (w >= 5 ? "Essential" : w >= 4 ? "Very important" : w >= 3 ? "Important" : "Nice to have");
+export const importance = (w: number) => (w >= 5 ? "Critical" : w >= 4 ? "Very important" : w >= 3 ? "Important" : "Nice to have");
 export const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;

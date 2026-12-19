@@ -64,7 +64,7 @@ export default function Results() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-[30px] font-semibold tracking-tight">{run.title}</h1>
-          <p className="mt-1 text-muted">{run.candidates.length} resumes · screened {fmtDate(run.createdAt)}</p>
+          <p className="mt-1 text-muted">{run.candidates.length} resumes · screened {fmtDate(run.createdAt)}{run.blind && <span title="The AI never saw names, contact details, gender, age or college."> · 🛡 Blind screening</span>}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={api.csvUrl(id)} className={`btn btn-ghost ${run.status !== "done" ? "pointer-events-none opacity-45" : ""}`} aria-disabled={run.status !== "done"}>↓ Download spreadsheet</a>

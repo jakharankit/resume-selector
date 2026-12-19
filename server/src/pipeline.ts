@@ -4,6 +4,7 @@ import { generateJSON, getProvider, isOffline, llmConcurrency } from "./llm.js";
 import { injectionWarning, unreadableReason } from "./parse.js";
 import { rankRun } from "./rank.js";
 import { buildRubric } from "./rubric.js";
+import { blindText, guessName } from "./blind.js";
 import { scoreResume } from "./score.js";
 import { saveRun } from "./store.js";
 import { mapLimit } from "./util.js";
@@ -39,7 +40,10 @@ export async function processRun(run: Run) {
     await mapLimit(todo, llmConcurrency(), async (c) => {
       try {
         c.status = "scoring"; saveRun(run);
-        Object.assign(c, await scoreResume(c.text, rubric, run.title));
+        // Blind mode: the AI only sees the redacted text; the real name is added back for the recruiter afterwards.
+        const seen = run.blind ? blindText(c.text) : c.text;
+        Object.assign(c, await scoreResume(seen, rubric, run.title));
+        if (run.blind && c.profile) c.profile.name = guessName(c.text) ?? c.fileName.replace(/\.[a-z]+$/i, "").replace(/[_-]+/g, " ");
         c.status = "done";
       } catch (e) {
         c.status = "error"; c.error = (e as Error).message;

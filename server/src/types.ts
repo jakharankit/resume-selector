@@ -106,6 +106,7 @@ export interface Candidate {
 }
 
 export interface Run {
+  blind?: boolean; // hide name, contact, gender, age and college from the AI
   id: string;
   createdAt: string;
   title: string;
