@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { DEMO_JD, DEMO_RESUMES, DEMO_TITLE } from "./demo.js";
 import { generateText, getProvider, isOffline } from "./llm.js";
 import { claudeState, probeClaude } from "./claudecode.js";
+import { HOSTED, hostedLimits, MAX_HOSTED_RESUMES } from "./limits.js";
 import { fileToText } from "./parse.js";
 import { newCandidate, processRun } from "./pipeline.js";
 import { makePosting } from "./posting.js";
@@ -18,8 +19,10 @@ import { newId } from "./util.js";
 import type { Run } from "./types.js";
 
 const app = express();
+app.set("trust proxy", 1); // behind Render's proxy, so req.ip is the visitor, not the proxy
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
+app.use(hostedLimits);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 60 } });
 
 const wrap = (fn: express.RequestHandler): express.RequestHandler => (req, res, next) =>
@@ -28,7 +31,7 @@ const wrap = (fn: express.RequestHandler): express.RequestHandler => (req, res, 
 // Candidate text is large; list views omit it.
 const light = (r: Run) => ({ ...r, candidates: r.candidates.map(({ text, ...c }) => c) });
 
-app.get("/api/health", (_q, res) => res.json({ ok: true, provider: getProvider().label, offline: isOffline(), claudeCode: claudeState() }));
+app.get("/api/health", (_q, res) => res.json({ ok: true, provider: getProvider().label, offline: isOffline(), claudeCode: claudeState(), hosted: HOSTED }));
 
 app.get("/api/runs", (_q, res) =>
   res.json(
@@ -86,6 +89,7 @@ app.post("/api/runs", upload.array("resumes", 60), wrap(async (req, res) => {
   const files = (req.files as Express.Multer.File[]) ?? [];
   if (jd.trim().length < 40) return void res.status(400).json({ error: "Please paste a job description (at least a few sentences)." });
   if (!files.length) return void res.status(400).json({ error: "Please add at least one resume." });
+  if (HOSTED && files.length > MAX_HOSTED_RESUMES) return void res.status(400).json({ error: `The free demo takes up to ${MAX_HOSTED_RESUMES} resumes per screening. Run HireLens on your own computer for more.` });
   const run = blankRun(title, jd, Number(n));
   run.blind = blind !== "false";
   // The recruiter may have edited the requirements before starting; otherwise they are built from the JD.
@@ -303,7 +307,7 @@ if (fs.existsSync(webDir)) {
 const port = Number(process.env.PORT) || 8787;
 await initStore();
 // Check Claude Code before resuming work, so resumed runs use it if it's signed in.
-if (process.env.LLM_PROVIDER !== "api") console.log(`Claude Code: ${await probeClaude()}`);
+if (process.env.LLM_PROVIDER !== "api" && !HOSTED) console.log(`Claude Code: ${await probeClaude()}`);
 // Runs interrupted by a server restart would stay "processing" forever: resume them.
 for (const r of listRuns().filter((r) => r.status === "processing")) {
   for (const c of r.candidates) if (["scoring", "reading", "checking_links"].includes(c.status)) c.status = c.profile ? "done" : "queued";

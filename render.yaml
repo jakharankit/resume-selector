@@ -10,6 +10,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      - key: HOSTED
+        value: "true"   # turns on the per-visitor and daily limits that protect the shared key
       - key: GEMINI_API_KEY
         sync: false   # paste your key in the Render dashboard
       - key: GITHUB_TOKEN

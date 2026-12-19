@@ -61,6 +61,7 @@ Update CLAUDE.md whenever a decision, command, folder layout, env variable or ru
 - `LLM_MODEL`, `LLM_CONCURRENCY` (default 2 on free tiers), `GITHUB_TOKEN` (raises GitHub rate limit), `MONGODB_URI` (optional)
 
 ## Decisions log
+- 2026-12-20: Public demo = the Gemini-key build on Render free (`render.yaml`, `HOSTED=true`). `server/src/limits.ts` protects the shared key: per-IP hourly and global daily caps on screenings and AI calls, max 15 resumes per screening, in memory. Local runs are never limited and use Claude Code by default.
 - 2026-12-20: User chose "website with Claude Code as the brain" (organiser: no external API calls, built on Claude Code). Claude Code is now the default engine; API keys are only a fallback when it isn't signed in. No public deploy needed; the demo runs locally.
 - 2026-12-19: Live Assistant does real work (user request): Write a JD from a job title (+ optional details), Improve my JD, Interview questions, Ask (uses the latest finished screening as context). Drafts are editable and "Use in my screening" drops them into the form. Endpoints `/api/assistant/jd`, `/api/assistant/questions`.
 - 2026-12-19: Blind mode (default on, `server/src/blind.ts`): name, email, phone, gender words, age and college are removed before the AI sees a resume; links stay for project checks; the real name is put back for the recruiter. Name-swap test: 28/28 swaps give identical AI input. Scores are cached by (requirements + resume text) in server/data/scores, so identical input always gets the identical score.

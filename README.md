@@ -15,6 +15,11 @@ Built for the SuperKreatives Buildathon.
 - **Recruiter stays in charge:** "Invite to interview" / "Not a fit" buttons, a **Shortlisted** page that groups everyone you chose by role (with spreadsheet export), compare 2-3 side by side, CSV export, delete a run.
 - **Load demo data** button: 7 fictional resumes, one with a hidden prompt-injection line.
 
+## Live demo
+A public copy runs on a free host with a shared free Gemini key, so it has limits (a few screenings per visitor per hour, 15 resumes per screening, a daily cap). Everything on it is visible to every visitor, so use the built-in demo data. Live link: _added right after deployment_.
+
+Deploy your own copy: [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/jakharankit/resume-selector), then paste your own `GEMINI_API_KEY` (free at https://aistudio.google.com/apikey) when asked. The key stays on the server as a secret and is never in the repo or the website code.
+
 ## Run it locally
 HireLens uses **Claude Code on your computer as its AI brain**. Every AI step (requirements, scoring each resume, summaries, the assistant) runs as a headless `claude -p` call with a fixed JSON schema, using the Claude account you're signed in with. **No API key is needed.**
 
