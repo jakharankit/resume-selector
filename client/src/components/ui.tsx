@@ -77,10 +77,10 @@ export function Bars({ items }: { items: { label: string; value: number; color: 
 /* ---------------- Small pieces ---------------- */
 
 const V: Record<VStatus, { label: string; cls: string; icon: string; help: string }> = {
-  verified: { label: "Verified", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", icon: "✓", help: "We found proof in the linked repo or site." },
-  claimed_only: { label: "Claimed only", cls: "bg-amber-50 text-amber-700 ring-amber-200", icon: "◔", help: "No link or proof given. The claim rests on the resume text." },
-  contradicted: { label: "Contradicted", cls: "bg-red-50 text-red-700 ring-red-200", icon: "!", help: "The linked repo or site does not show what the resume claims." },
-  could_not_check: { label: "Could not check", cls: "bg-slate-100 text-slate-600 ring-slate-200", icon: "?", help: "The link could not be read (timeout, rate limit, or bundled code)." },
+  verified: { label: "Confirmed", cls: "bg-emerald-50 text-emerald-700 ring-emerald-200", icon: "✓", help: "We opened the linked code or site and found what the resume says." },
+  claimed_only: { label: "Not proven", cls: "bg-amber-50 text-amber-700 ring-amber-200", icon: "◔", help: "Nothing we could open proves or disproves it. The claim rests on the resume text." },
+  contradicted: { label: "Didn't match", cls: "bg-red-50 text-red-700 ring-red-200", icon: "!", help: "The linked code does not use what the resume says it uses." },
+  could_not_check: { label: "Couldn't check", cls: "bg-slate-100 text-slate-600 ring-slate-200", icon: "?", help: "The link was private, offline, or its code is hidden. This never lowers the score." },
 };
 export const VBadge = ({ s }: { s: VStatus }) => <span className={`chip ring-1 ${V[s].cls}`} title={V[s].help}>{V[s].icon} {V[s].label}</span>;
 export const vHelp = (s: VStatus) => V[s].help;
@@ -238,3 +238,40 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]) {
 }
 
 export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/* ---------------- Plain-language verdicts (shared by Results and Candidate pages) ---------------- */
+
+export type Tone = "green" | "teal" | "amber" | "red" | "slate";
+export const TONE: Record<Tone, string> = {
+  green: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+  teal: "bg-sky-50 text-sky-800 ring-sky-200",
+  amber: "bg-amber-50 text-amber-800 ring-amber-200",
+  red: "bg-red-50 text-red-700 ring-red-200",
+  slate: "bg-slate-100 text-slate-700 ring-slate-200",
+};
+
+/** Turns the numbers into words a non-recruiter understands. Computed in code, the same way every time. */
+export function verdictOf(c: { total: number; mustHaveFailed: boolean; status: string }): { label: string; tone: Tone; note: string } {
+  if (c.status === "unreadable" || c.status === "error") return { label: "Couldn't read", tone: "slate", note: "Open the file yourself." };
+  if (c.mustHaveFailed) return { label: "Missing an essential", tone: "red", note: "Does not meet a requirement marked as essential." };
+  if (c.total >= 75) return { label: "Strong match", tone: "green", note: "Meets most of what the job needs, with proof." };
+  if (c.total >= 60) return { label: "Good match", tone: "teal", note: "Meets the core needs; a few gaps to ask about." };
+  if (c.total >= 40) return { label: "Partial match", tone: "amber", note: "Some relevant experience, but clear gaps." };
+  return { label: "Weak match", tone: "slate", note: "Little evidence for what this job needs." };
+}
+
+export function VerdictPill({ c, big }: { c: Parameters<typeof verdictOf>[0]; big?: boolean }) {
+  const v = verdictOf(c);
+  return <span className={`inline-flex items-center gap-1.5 rounded-full font-semibold ring-1 ${TONE[v.tone]} ${big ? "px-4 py-1.5 text-base" : "px-3 py-1 text-[13px]"}`} title={v.note}>{v.label}</span>;
+}
+
+/** 0-4 criterion score in words. */
+export const LEVEL: { label: string; tone: Tone }[] = [
+  { label: "Not shown", tone: "red" },
+  { label: "Only listed", tone: "amber" },
+  { label: "Some experience", tone: "amber" },
+  { label: "Strong", tone: "green" },
+  { label: "Excellent", tone: "green" },
+];
+export const importance = (w: number) => (w >= 5 ? "Essential" : w >= 4 ? "Very important" : w >= 3 ? "Important" : "Nice to have");
+export const ordinal = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;

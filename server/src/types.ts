@@ -93,6 +93,9 @@ export interface Candidate {
   gaps: string[];
   interviewQuestions: string[];
   summary: string;
+  oneLiner?: string; // plain-English verdict sentence
+  reasons?: { point: string; evidence: Evidence }[]; // why they fit, each backed by a checked quote
+  concerns?: { point: string; evidence: Evidence | null }[]; // what to check; null = something missing
   baseScore: number; // 0..100 weighted, computed in code
   verificationAdjustment: number; // points removed for contradicted claims
   total: number; // baseScore + adjustment, clamped

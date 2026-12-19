@@ -8,7 +8,7 @@ export default function Assistant({ jd, runId, title = "What can I help you with
   const [a, setA] = useState("");
   const [busy, setBusy] = useState(false);
   const prompts = runId
-    ? ["Why is #1 ranked above #2?", "Which claims are contradicted?", "Interview plan for the top pick"]
+    ? ["Why is #1 ranked above #2?", "Whose projects didn't match their code?", "Interview plan for the top pick"]
     : ["Which skills should be must-haves?", "Tighten this job description", "What red flags should I watch for?"];
   const ask = async (question = q) => {
     if (!question.trim() || busy) return;

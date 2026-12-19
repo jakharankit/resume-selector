@@ -14,6 +14,7 @@ export interface Candidate {
   id: string; fileName: string; status: string; error?: string; text?: string; injectionWarning: string | null;
   profile: Profile | null; scores: CriterionScore[]; mustHaves: MustHaveResult[]; mustHaveFailed: boolean;
   strengths: string[]; gaps: string[]; interviewQuestions: string[]; summary: string;
+  oneLiner?: string; reasons?: { point: string; evidence: Evidence }[]; concerns?: { point: string; evidence: Evidence | null }[];
   baseScore: number; verificationAdjustment: number; total: number; rank: number | null; shortlisted: boolean;
   verifications: Verification[]; decision: "shortlist" | "reject" | null;
 }

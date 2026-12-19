@@ -73,20 +73,20 @@ export async function processRun(run: Run) {
 }
 
 const SummarySchema = z.object({
-  headline: z.string(),
-  bullets: z.array(z.string()).describe("One bullet per shortlisted candidate: name and the single strongest reason, citing evidence"),
+  headline: z.string().describe("One plain sentence using applicantsScreened and recommendedForInterview, e.g. '3 of 7 applicants look ready for an interview'"),
+  bullets: z.array(z.string()).describe("One bullet per shortlisted candidate: 'Name: the single strongest reason in everyday words'. Under 20 words each, no jargon"),
 });
 
 async function summarize(run: Run) {
   const picked = run.candidates.filter((c) => c.shortlisted).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
   const name = (c: Candidate) => c.profile?.name ?? c.fileName;
   const fallback = {
-    headline: `Why ${picked.length} were picked`,
+    headline: `${picked.length} of ${run.candidates.length} applicants are recommended for an interview`,
     bullets: picked.map((c) => `${name(c)} (#${c.rank}) scores ${c.total}%${c.strengths.length ? `, strongest on ${c.strengths.slice(0, 2).join(" and ")}` : ""}.`),
   };
   if (isOffline() || !picked.length) return fallback;
   try {
-    const data = picked.map((c) => ({ name: name(c), rank: c.rank, total: c.total, strengths: c.strengths, gaps: c.gaps, verified: c.verifications.map((v) => `${v.project}: ${v.status}`) }));
-    return await generateJSON(SummarySchema, "You summarise a resume screening for a recruiter in plain language. Use only the data given. The recommendation is advisory; the recruiter decides.", JSON.stringify(data), 1500);
+    const data = picked.map((c) => ({ name: name(c), rank: c.rank, total: c.total, oneLiner: c.oneLiner, strengths: c.strengths, gaps: c.gaps, verified: c.verifications.map((v) => `${v.project}: ${v.status}`) }));
+    return await generateJSON(SummarySchema, "You summarise a resume screening for a busy hiring manager who is not technical. Use short, everyday words and only the data given. The recommendation is advisory; the recruiter decides.", JSON.stringify({ applicantsScreened: run.candidates.length, recommendedForInterview: picked.length, recommended: data }), 1500);
   } catch { return fallback; }
 }

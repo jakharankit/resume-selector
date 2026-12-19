@@ -25,6 +25,11 @@
 - Result: 0 contradictions in the top 10 of the real set, while the demo set still catches Aarav's Three.js claim and a React claim on a pure C repo.
 - Known limit: each run builds its own rubric from the JD, so scores can shift a few points between two runs of the same set.
 
+## Clearer output (organiser feedback)
+- Results page: one dark "short answer" card, three plain counts, then one card per person with a verdict in words, a one-line summary, "Why they fit" and "Worth checking". Numbers, rubric weights and the progress grid are gone from the main view.
+- Candidate page: verdict + score + rank, the same two lists with the resume line behind each point, requirements rated in words (Excellent ... Not shown) with "Show proof", project checks summarised in one sentence, full profile collapsed.
+- AI fixes found while testing: the model didn't know today's date, so "2021-Present" was under-counted and a 4.8-year React dev failed a "4+ years" must-have. Fixed with the date in the prompt, a "close calls are unknown" rule and a code consistency check. Two demo re-runs now give the same top 3 in the same order.
+
 ## Still open (most important first)
 1. **Not deployed yet.** Needs API on Render/Railway (env: `GEMINI_API_KEY`, `GITHUB_TOKEN`) and the web on Vercel (`VITE_API_URL`). Free Render sleeps; wake it before the demo.
 2. **Scoring quality on the free "lite" model.** Mostly right, but it sometimes quotes a weak line (e.g. a 3D project line as "testing" evidence). The bigger free model was slow/overloaded during testing. Options: try `LLM_MODEL=gemini-flash-latest`, or add a short second-pass check.

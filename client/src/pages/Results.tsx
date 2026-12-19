@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import Assistant from "../components/Assistant";
-import { CardHead, confirmDialog, Empty, fmtDate, Gauge, Info, Ring, Skeleton, Spinner, StatusChip, Tag, toast, usePoll, VBadge } from "../components/ui";
+import { CardHead, confirmDialog, Empty, fmtDate, importance, LEVEL, ordinal, Skeleton, Spinner, StatusChip, toast, usePoll, VBadge, VerdictPill } from "../components/ui";
+import { concernsOf, facts, name, type Point, reasonsOf } from "../components/insights";
 import type { Candidate, Run } from "../types";
 
 const FINISHED = ["done", "unreadable", "error", "checking_links"];
@@ -36,10 +37,9 @@ export default function Results() {
   const failed = run.candidates.filter((c) => c.status === "unreadable" || c.status === "error");
   const finished = run.candidates.filter((c) => FINISHED.includes(c.status)).length;
   const pct = run.status === "done" ? 100 : Math.round((finished / Math.max(1, run.candidates.length)) * 90);
-  const flagged = (c: Candidate) => c.mustHaveFailed || !!c.injectionWarning || c.verifications.some((v) => v.status === "contradicted");
+  const flagged = (c: Candidate) => concernsOf(c).some((k) => k.serious);
   const list = (filter === "shortlist" ? short : filter === "flags" ? ranked.filter(flagged) : ranked)
-    .filter((c) => !q || `${c.profile?.name} ${c.fileName} ${c.strengths.join(" ")}`.toLowerCase().includes(q.toLowerCase()));
-  const avgShort = short.length ? Math.round(short.reduce((s, c) => s + c.total, 0) / short.length) : 0;
+    .filter((c) => !q || `${c.profile?.name} ${c.fileName} ${c.strengths.join(" ")} ${c.profile?.skills.join(" ")}`.toLowerCase().includes(q.toLowerCase()));
 
   const toggle = (cid: string) => {
     if (!picked.includes(cid) && picked.length >= 3) return toast("You can compare up to 3 candidates", { tone: "error" });
@@ -48,7 +48,7 @@ export default function Results() {
   const changeN = async (n: number) => {
     const before = run.shortlistSize;
     await api.setSize(id, n); setRun(await api.run(id));
-    toast(`Shortlist size set to ${n}`, { undo: async () => { await api.setSize(id, before); setRun(await api.run(id)); } });
+    toast(`Now recommending the top ${n}`, { undo: async () => { await api.setSize(id, before); setRun(await api.run(id)); } });
   };
   const remove = async () => {
     if (!(await confirmDialog("Delete this screening?", `This permanently removes "${run.title}" and the parsed text of ${run.candidates.length} resumes. This can't be undone.`))) return;
@@ -61,122 +61,114 @@ export default function Results() {
   return (
     <div className="rise">
       <nav className="mb-2 text-sm text-muted" aria-label="Breadcrumb"><Link to="/" className="hover:text-ink">Dashboard</Link> / <Link to="/screenings" className="hover:text-ink">Screenings</Link> / <span className="text-ink">{run.title}</span></nav>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[30px] font-semibold tracking-tight">{run.title}</h1>
-            {run.status === "done" ? <span className="chip bg-emerald-50 text-emerald-700">{short.length} shortlisted of {run.candidates.length}</span> : <StatusChip status={run.status} />}
-          </div>
-          <p className="mt-1 text-muted">Screened {fmtDate(run.createdAt)} · {run.candidates.length} resumes · Engine: {run.provider}</p>
+          <h1 className="text-[30px] font-semibold tracking-tight">{run.title}</h1>
+          <p className="mt-1 text-muted">{run.candidates.length} resumes · screened {fmtDate(run.createdAt)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a href={api.csvUrl(id)} className={`btn btn-ghost ${run.status !== "done" ? "pointer-events-none opacity-45" : ""}`} aria-disabled={run.status !== "done"}>↓ Export CSV</a>
-          <button disabled={picked.length < 2} onClick={() => setCompare(true)} className="btn btn-dark" title={picked.length < 2 ? "Tick 2 or 3 candidates first" : ""}>⇄ Compare ({picked.length})</button>
+          <a href={api.csvUrl(id)} className={`btn btn-ghost ${run.status !== "done" ? "pointer-events-none opacity-45" : ""}`} aria-disabled={run.status !== "done"}>↓ Download spreadsheet</a>
+          <button disabled={picked.length < 2} onClick={() => setCompare(true)} className="btn btn-dark" title={picked.length < 2 ? "Tick “Compare” on 2 or 3 candidates first" : ""}>⇄ Compare {picked.length ? `(${picked.length})` : ""}</button>
         </div>
       </div>
 
-      {/* Live pipeline: always visible so the recruiter knows what the system is doing. */}
-      <section className="glass mb-6 p-6" aria-live="polite">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            {run.status === "processing" ? <Spinner /> : <span className="grid size-5 place-items-center rounded-full bg-emerald-500 text-[11px] text-white">✓</span>}
-            <span className="text-lg font-semibold">Live verification pipeline</span>
-            <span className="chip bg-brand-soft text-brand-dark">{finished} / {run.candidates.length} resumes</span>
+      {/* While working: a simple progress bar. When done: the answer, in one sentence. */}
+      {run.status === "processing" ? (
+        <section className="glass mb-8 p-6" aria-live="polite">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3 text-lg font-semibold"><Spinner /> Reading the resumes…</div>
+            <span className="text-sm text-muted">{finished} of {run.candidates.length} done · {run.stage}</span>
           </div>
-          <span className="text-sm text-muted">{pct}% · {run.stage}</span>
-        </div>
-        <div className="mb-5 flex gap-1" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          {Array.from({ length: 40 }, (_, i) => (
-            <div key={i} className={`h-2.5 flex-1 rounded-full transition-colors duration-500 ${i < Math.round(pct / 2.5) ? "bg-gradient-to-r from-[#6b6cf0] to-[#4f46e5]" : "bg-slate-200/80"}`} />
-          ))}
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-          {run.candidates.map((c) => (
-            <div key={c.id} className="flex items-center justify-between gap-2 rounded-2xl bg-white/80 px-3 py-2 text-sm ring-1 ring-line" title={c.error ?? c.fileName}>
-              <span className="truncate">{c.fileName}</span>
-              <StatusChip status={c.status} />
+          <div className="h-2.5 overflow-hidden rounded-full bg-slate-200/80" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full bg-gradient-to-r from-[#6b6cf0] to-[#4f46e5] transition-all duration-700" style={{ width: `${pct}%` }} />
+          </div>
+          <details className="mt-4 text-sm"><summary className="cursor-pointer text-muted">See each file</summary>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {run.candidates.map((c) => <div key={c.id} className="flex items-center justify-between gap-2 rounded-2xl bg-white/80 px-3 py-2 ring-1 ring-line" title={c.error ?? c.fileName}><span className="truncate">{c.fileName}</span><StatusChip status={c.status} /></div>)}
             </div>
-          ))}
-        </div>
-        {run.error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">The run stopped: {run.error}</p>}
-      </section>
+          </details>
+        </section>
+      ) : (
+        <section className="night mb-8 grid gap-6 p-7 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+          <div>
+            <div className="text-sm text-indigo-200">The short answer</div>
+            <h2 className="mt-2 text-2xl font-semibold leading-snug md:text-[28px]">{run.summary?.headline ?? `${short.length} of ${run.candidates.length} applicants are recommended for an interview`}</h2>
+            {run.summary?.bullets.length ? (
+              <ul className="mt-4 grid gap-2 text-[15px] leading-6 text-indigo-100">
+                {run.summary.bullets.map((b) => <li key={b} className="flex gap-2.5"><span className="mt-0.5 text-violet">✓</span><span>{b}</span></li>)}
+              </ul>
+            ) : null}
+            {run.error && <p role="alert" className="mt-4 rounded-xl bg-red-500/20 p-3 text-sm">The run stopped: {run.error}</p>}
+          </div>
+          <div className="grid grid-cols-3 gap-3 md:grid-cols-1">
+            <Stat n={short.length} label="Recommended" />
+            <Stat n={ranked.filter(flagged).length} label="Need a second look" />
+            <Stat n={run.candidates.length} label="Resumes read" />
+          </div>
+        </section>
+      )}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div role="tablist" className="inline-flex rounded-full bg-white/70 p-1 ring-1 ring-line">
-              {([["shortlist", `Shortlist (${short.length})`], ["all", `All ranked (${ranked.length})`], ["flags", `Flags (${ranked.filter(flagged).length})`]] as const).map(([k, label]) => (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div role="tablist" className="inline-flex flex-wrap rounded-full bg-white/70 p-1 ring-1 ring-line">
+              {([["shortlist", `Recommended (${short.length})`], ["all", `Everyone (${ranked.length})`], ["flags", `Need a second look (${ranked.filter(flagged).length})`]] as const).map(([k, label]) => (
                 <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${filter === k ? "bg-ink text-white" : "text-slate-600 hover:text-ink"}`}>{label}</button>
               ))}
             </div>
-            <div className="flex items-center gap-3">
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or skill" aria-label="Search candidates" className="field w-48 py-2 text-sm" />
-              <label className="flex items-center gap-2 text-sm text-muted">
-                Shortlist size
-                <select value={run.shortlistSize} onChange={(e) => changeN(Number(e.target.value))} className="field w-auto py-2 pr-8 text-sm" disabled={run.status === "processing"}>
-                  {Array.from({ length: Math.max(10, run.candidates.length) }, (_, i) => i + 1).map((i) => <option key={i}>{i}</option>)}
-                </select>
-              </label>
-            </div>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a name or skill" aria-label="Search candidates" className="field w-56 py-2 text-sm" />
           </div>
-          <p className="mb-3 text-xs text-muted">Tick 2 or 3 candidates to compare them side by side.</p>
 
-          <div className="flex flex-col gap-4">
-            {list.map((c) => <CandidateCard key={c.id} c={c} runId={id} picked={picked.includes(c.id)} toggle={toggle} />)}
+          <div className="flex flex-col gap-5">
+            {list.map((c) => <CandidateCard key={c.id} c={c} total={ranked.length} runId={id} picked={picked.includes(c.id)} toggle={toggle} />)}
             {list.length === 0 && (
               run.status === "processing"
-                ? <div className="glass p-6"><div className="mb-3 flex items-center gap-2 text-muted"><Spinner /> Scores appear here as each resume finishes.</div><Skeleton className="h-28" /></div>
-                : <Empty title={q ? "No matches" : filter === "flags" ? "No flags" : "No one passed every must-have"} text={q ? "Try another name or skill." : filter === "flags" ? "No failed must-haves, contradicted claims or hidden instructions." : "Switch to “All ranked” to see everyone, or relax the must-haves in the JD."}>
-                    {!q && filter === "shortlist" && <button className="btn btn-ghost" onClick={() => setFilter("all")}>Show all ranked</button>}
+                ? <div className="glass p-6"><div className="mb-3 flex items-center gap-2 text-muted"><Spinner /> People appear here as each resume is finished.</div><Skeleton className="h-28" /></div>
+                : <Empty title={q ? "No matches" : filter === "flags" ? "Nothing needs a second look" : "No one meets every essential requirement"} text={q ? "Try another name or skill." : filter === "flags" ? "No missing essentials, mismatched projects or hidden instructions." : "Switch to “Everyone” to see the full ranking."}>
+                    {!q && filter === "shortlist" && <button className="btn btn-ghost" onClick={() => setFilter("all")}>Show everyone</button>}
                   </Empty>
             )}
           </div>
 
           {failed.length > 0 && (
             <section className="glass mt-6 p-6">
-              <CardHead title={`Needs a manual look (${failed.length})`}>
-                {failed.some((c) => c.status === "error") && run.status !== "processing" && <button onClick={retry} className="btn btn-ghost">↻ Retry failed</button>}
+              <CardHead title={`Couldn't read ${failed.length} file${failed.length > 1 ? "s" : ""}`}>
+                {failed.some((c) => c.status === "error") && run.status !== "processing" && <button onClick={retry} className="btn btn-ghost">↻ Try again</button>}
               </CardHead>
               <ul className="grid gap-2 text-sm">
-                {failed.map((c) => <li key={c.id} className="flex flex-wrap items-center gap-2"><StatusChip status={c.status} /><b>{c.fileName}</b><span className="text-muted">{c.error}</span></li>)}
+                {failed.map((c) => <li key={c.id} className="flex flex-wrap items-center gap-2"><b>{c.fileName}</b><span className="text-muted">{c.error ?? "The text could not be extracted. Please check this one by hand."}</span></li>)}
               </ul>
             </section>
           )}
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm">
-            <span className="text-muted">Totals are computed in code from the per-criterion scores. The AI recommends; you decide.</span>
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <span className="text-muted">HireLens recommends. You make the decision.</span>
             <button className="btn btn-danger" onClick={remove}>Delete this screening</button>
           </div>
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6">
-          <section className="night p-6">
-            <div className="text-sm text-indigo-200">AI Screening Summary</div>
-            <h3 className="mt-3 text-xl font-semibold">{run.summary?.headline ?? (run.status === "processing" ? "Working on it…" : "Summary unavailable")}</h3>
-            <ul className="mt-4 flex flex-col gap-3 text-sm leading-6 text-indigo-100">
-              {run.summary?.bullets.map((b) => <li key={b} className="flex gap-2"><span className="text-violet">✓</span><span>{b}</span></li>)}
-              {!run.summary && run.status === "processing" && <li className="flex items-center gap-2"><Spinner light /> Waiting for scores…</li>}
-            </ul>
-          </section>
-          <section className="glass p-6">
-            <CardHead title="Shortlist average"><Info text="Average total score of the shortlisted candidates. The total is the weighted rubric score, minus 5 points for each contradicted project claim." /></CardHead>
-            <div className="text-4xl font-semibold">{avgShort}%</div>
-            <div className="flex justify-center"><Gauge value={avgShort} size={240} /></div>
-          </section>
           {run.rubric && (
             <section className="glass p-6">
-              <CardHead title="Rubric used"><Info text="Built from your job description. Weight 1-5 is how much each criterion counts. 'Must' criteria gate the shortlist: a clear fail removes the candidate; 'unknown' never does." /></CardHead>
-              <ul className="grid gap-3">
+              <h2 className="card-title">How we judged</h2>
+              <p className="mt-1 mb-4 text-sm leading-6 text-muted">We turned the job description into these requirements and checked every resume against them. Every point needs a real line from the resume as proof.</p>
+              <ul className="grid gap-2.5">
                 {run.rubric.criteria.map((c) => (
-                  <li key={c.id}>
-                    <div className="mb-1 flex items-center justify-between gap-2 text-sm"><span className="font-medium">{c.name}{c.mustHave && <span className="chip ml-2 bg-red-50 text-red-600">must</span>}</span><span className="text-muted">×{c.weight}</span></div>
-                    <div className="flex gap-1">{Array.from({ length: 5 }, (_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full ${i < c.weight ? "bg-brand" : "bg-slate-200"}`} />)}</div>
+                  <li key={c.id} className="flex items-start justify-between gap-3 text-sm">
+                    <span className="font-medium">{c.name}</span>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${c.mustHave ? "bg-red-50 text-red-700" : "bg-slate-100 text-slate-600"}`}>{c.mustHave ? "Essential" : importance(c.weight)}</span>
                   </li>
                 ))}
               </ul>
+              <label className="mt-5 flex items-center justify-between gap-2 border-t border-line pt-4 text-sm text-muted">
+                How many to recommend
+                <select value={run.shortlistSize} onChange={(e) => changeN(Number(e.target.value))} className="field w-auto py-1.5 pr-8 text-sm" disabled={run.status === "processing"}>
+                  {Array.from({ length: Math.max(10, run.candidates.length) }, (_, i) => i + 1).map((i) => <option key={i}>{i}</option>)}
+                </select>
+              </label>
             </section>
           )}
-          {run.status === "done" && <Assistant jd={run.jd} runId={id} title="Ask about this shortlist" />}
+          {run.status === "done" && <Assistant jd={run.jd} runId={id} title="Ask about these candidates" />}
         </aside>
       </div>
 
@@ -184,6 +176,13 @@ export default function Results() {
     </div>
   );
 }
+
+const Stat = ({ n, label }: { n: number; label: string }) => (
+  <div className="rounded-2xl bg-white/10 px-5 py-3 ring-1 ring-white/15 md:min-w-44">
+    <div className="text-3xl font-semibold">{n}</div>
+    <div className="text-xs text-indigo-200">{label}</div>
+  </div>
+);
 
 export const initials = (name?: string) => (name ?? "?").split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
@@ -193,40 +192,63 @@ export function Avatar({ name, size = 44 }: { name?: string; size?: number }) {
   return <div className="grid shrink-0 place-items-center rounded-full font-semibold" style={{ width: size, height: size, fontSize: size * 0.36, background: `hsl(${hue} 80% 93%)`, color: `hsl(${hue} 45% 35%)` }}>{initials(name)}</div>;
 }
 
-function CandidateCard({ c, runId, picked, toggle }: { c: Candidate; runId: string; picked: boolean; toggle: (id: string) => void }) {
-  const p = c.profile;
-  const best = [...c.scores].filter((s) => s.evidence.matchedLine).sort((a, b) => b.score * b.weight - a.score * a.weight)[0];
+function CandidateCard({ c, total, runId, picked, toggle }: { c: Candidate; total: number; runId: string; picked: boolean; toggle: (id: string) => void }) {
+  const reasons = reasonsOf(c).slice(0, 2);
+  const concerns = concernsOf(c).slice(0, 2);
+  const to = `/runs/${runId}/candidates/${c.id}`;
   return (
-    <article className={`glass p-5 transition hover:-translate-y-0.5 ${picked ? "ring-2 ring-brand" : ""}`}>
-      <div className="flex items-center gap-4">
-        <input type="checkbox" checked={picked} onChange={() => toggle(c.id)} className="size-5 accent-brand" aria-label={`Compare ${p?.name ?? c.fileName}`} />
-        <span className="w-9 text-xl font-semibold text-brand">#{c.rank}</span>
-        <Avatar name={p?.name} />
+    <article className={`glass p-6 transition hover:-translate-y-0.5 ${picked ? "ring-2 ring-brand" : ""}`}>
+      <div className="flex items-start gap-4">
+        <Avatar name={c.profile?.name} size={48} />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-lg font-semibold">{p?.name ?? c.fileName}</span>
-            {c.decision === "shortlist" && <span className="chip bg-brand text-white">✓ You shortlisted</span>}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link to={to} className="text-lg font-semibold hover:text-brand">{name(c)}</Link>
+            <VerdictPill c={c} />
+            {c.decision === "shortlist" && <span className="chip bg-brand text-white">✓ You picked</span>}
             {c.decision === "reject" && <span className="chip bg-slate-200 text-slate-700">You passed</span>}
           </div>
-          <div className="truncate text-sm text-muted">{[p?.headline, p?.yearsExperience != null ? `${p.yearsExperience} yrs${p.internshipYears ? ` + ${p.internshipYears} intern` : ""}` : null, p?.location, p?.noticePeriod ? `Notice: ${p.noticePeriod}` : null].filter(Boolean).join(" · ")}</div>
+          <div className="mt-0.5 truncate text-sm text-muted">{facts(c)}</div>
         </div>
-        <Ring value={c.total} size={56} />
+        <div className="shrink-0 text-right">
+          <div className="text-2xl font-semibold leading-none">{c.total}<span className="text-sm font-normal text-muted">/100</span></div>
+          <div className="mt-1 text-xs text-muted">{ordinal(c.rank ?? 0)} of {total}</div>
+        </div>
       </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {c.strengths.map((s) => <Tag key={s}>{s}</Tag>)}
-        {c.gaps.map((g) => <Tag key={g} tone="gap">{g.startsWith("Gap") ? g : `Gap: ${g}`}</Tag>)}
-        {c.mustHaveFailed && <Tag tone="gap">✕ Failed a must-have</Tag>}
-        {c.verifications.filter((v) => v.status === "contradicted").slice(0, 1).map((v) => <VBadge key={v.project} s="contradicted" />)}
-        {c.injectionWarning && <Tag tone="warn">⚠ Hidden AI instruction</Tag>}
+
+      {(c.oneLiner || c.summary) && <p className="mt-4 text-[15px] leading-6 text-ink">{c.oneLiner || c.summary}</p>}
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <PointList title="Why they fit" icon="✓" tone="text-emerald-600" items={reasons} empty="Nothing stood out with proof." />
+        <PointList title="Worth checking" icon="!" tone="text-amber-600" items={concerns} empty="Nothing major." />
       </div>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-line pt-4">
-        <p className="min-w-0 flex-1 text-sm text-muted">
-          {c.summary}
-          {best && <span className="mt-1 block text-ink">“<i>{best.evidence.matchedLine}</i>”</span>}
-        </p>
-        <Link to={`/runs/${runId}/candidates/${c.id}`} className="link shrink-0">Inspect proof →</Link>
+
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
+          <input type="checkbox" checked={picked} onChange={() => toggle(c.id)} className="size-4 accent-brand" /> Compare
+        </label>
+        <Link to={to} className="link">See full report →</Link>
       </div>
     </article>
+  );
+}
+
+export function PointList({ title, icon, tone, items, empty, quotes }: { title: string; icon: string; tone: string; items: Point[]; empty: string; quotes?: boolean }) {
+  return (
+    <div>
+      <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{title}</div>
+      {items.length === 0 && <p className="text-sm text-muted">{empty}</p>}
+      <ul className="grid gap-2.5">
+        {items.map((it) => (
+          <li key={it.text} className="flex gap-2.5 text-sm leading-6">
+            <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold ${it.serious ? "bg-red-100 text-red-600" : `bg-slate-100 ${tone}`}`}>{icon}</span>
+            <span className={it.serious ? "text-red-700" : ""}>
+              {it.text}
+              {quotes && it.quote && <span className="mt-1 block text-[13px] italic leading-5 text-muted">“{it.quote}”</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -243,17 +265,17 @@ function Compare({ run, ids, close }: { run: Run; ids: string[]; close: () => vo
         <table className="w-full">
           <thead><tr><th />{cs.map((c) => <th key={c.id} className="pb-3 text-left"><div className="flex items-center gap-3"><Avatar name={c.profile?.name} size={36} /><div><div>{c.profile?.name}</div><div className="text-xs font-normal text-brand">Rank #{c.rank}</div></div></div></th>)}</tr></thead>
           <tbody>
-            {row("Total", (c) => <span className={`text-lg font-semibold ${c.total === bestOf((x) => x.total) ? "text-brand" : ""}`}>{c.total}%</span>)}
+            {row("Overall", (c) => <div className="flex flex-col items-start gap-1"><VerdictPill c={c} /><span className={`font-semibold ${c.total === bestOf((x) => x.total) ? "text-brand" : ""}`}>{c.total}/100</span></div>)}
             {run.rubric?.criteria.map((k) => row(k.name, (c) => {
               const s = c.scores.find((x) => x.criterionId === k.id);
               const top = s && s.score === bestOf((x) => x.scores.find((y) => y.criterionId === k.id)?.score ?? 0);
-              return s ? <span className={top ? "font-semibold text-brand" : ""}>{s.score}/4</span> : "–";
+              return s ? <span className={top ? "font-semibold text-brand" : ""}>{LEVEL[s.score].label}</span> : "–";
             }))}
-            {row("Must-haves", (c) => c.mustHaves.map((m) => <div key={m.criterionId}>{m.status === "pass" ? "✓" : m.status === "fail" ? "✕" : "?"} {m.name}</div>))}
+            {row("Essentials", (c) => c.mustHaves.map((m) => <div key={m.criterionId}>{m.status === "pass" ? "✓ Has" : m.status === "fail" ? "✕ Missing" : "? Not stated"}: {m.name}</div>))}
             {row("Experience", (c) => (c.profile?.yearsExperience != null ? `${c.profile.yearsExperience} yrs` : "–"))}
             {row("Notice period", (c) => c.profile?.noticePeriod ?? "–")}
-            {row("Strengths", (c) => c.strengths.join(", "))}
-            {row("Gaps", (c) => c.gaps.join(", ") || "–")}
+            {row("Why they fit", (c) => reasonsOf(c).slice(0, 2).map((r) => <div key={r.text}>✓ {r.text}</div>))}
+            {row("Worth checking", (c) => concernsOf(c).slice(0, 2).map((r) => <div key={r.text}>! {r.text}</div>) )}
             {row("Project checks", (c) => <div className="flex flex-col items-start gap-1">{c.verifications.map((v) => <span key={v.project} className="flex flex-wrap items-center gap-1">{v.project}: <VBadge s={v.status} /></span>)}{!c.verifications.length && "Not checked"}</div>)}
           </tbody>
         </table>
