@@ -106,6 +106,7 @@ export interface Candidate {
 }
 
 export interface Run {
+  ownerToken?: string; // secret given only to whoever started the run; needed to change or delete it
   blind?: boolean; // hide name, contact, gender, age and college from the AI
   id: string;
   createdAt: string;

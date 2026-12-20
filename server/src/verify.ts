@@ -13,7 +13,25 @@ const ghHeaders = () => ({
   ...(process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
 });
 
+// Links come from uploaded resumes, so never let them point the server at itself or a private network
+// (localhost, 10.x, 192.168.x, cloud metadata at 169.254.x and so on).
+function isPublicUrl(url: string) {
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol)) return false;
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local") || h === "0.0.0.0" || h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return false;
+    const m = h.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
+    if (m) {
+      const [a, b] = [Number(m[1]), Number(m[2])];
+      if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) return false;
+    }
+    return true;
+  } catch { return false; }
+}
+
 async function get(url: string, headers: Record<string, string> = {}) {
+  if (!isPublicUrl(url)) throw new Error("Blocked: not a public web address");
   return fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT), redirect: "follow" });
 }
 

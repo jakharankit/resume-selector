@@ -46,7 +46,7 @@ export default function Shortlisted() {
               {roles.map((r) => <option key={r}>{r}</option>)}
             </select>
           )}
-          {!!data?.length && <a href={api.shortlistedCsvUrl} className="btn btn-ghost">Download spreadsheet ↓</a>}
+          {!!data?.length && <a href={api.shortlistedCsvUrl()} className="btn btn-ghost">Download spreadsheet ↓</a>}
         </div>
       </div>
 

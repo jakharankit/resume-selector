@@ -2,6 +2,7 @@ import "dotenv/config";
 import cors from "cors";
 import express from "express";
 import multer from "multer";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,30 +21,54 @@ import type { Run } from "./types.js";
 
 const app = express();
 app.set("trust proxy", 1); // behind Render's proxy, so req.ip is the visitor, not the proxy
-app.use(cors());
+app.disable("x-powered-by");
+// Same-origin only on the public copy; open locally so the Vite dev server can call the API.
+if (!HOSTED) app.use(cors());
+// Basic security headers.
+app.use((_q, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  if (HOSTED) res.setHeader("Strict-Transport-Security", "max-age=15552000");
+  next();
+});
 app.use(express.json({ limit: "2mb" }));
 app.use(hostedLimits);
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 60 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: HOSTED ? { fileSize: 5 * 1024 * 1024, files: MAX_HOSTED_RESUMES } : { fileSize: 25 * 1024 * 1024, files: 60 } });
 
 const wrap = (fn: express.RequestHandler): express.RequestHandler => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch((e) => res.status(500).json({ error: (e as Error).message }));
 
 // Candidate text is large; list views omit it.
-const light = (r: Run) => ({ ...r, candidates: r.candidates.map(({ text, ...c }) => c) });
+const light = ({ ownerToken: _t, ...r }: Run) => ({ ...r, candidates: r.candidates.map(({ text, ...c }) => c) });
+
+// On the public copy, each visitor only sees and changes their own screenings. Whoever starts a run gets a random
+// token (kept in their browser) and sends it back in the x-run-tokens header (or ?t= for download links).
+// Locally (one recruiter on their own computer) everything is visible.
+const tokensOf = (req: express.Request) => new Set(String(req.get("x-run-tokens") ?? req.query.t ?? "").split(",").filter(Boolean));
+const canSee = (req: express.Request, r: Run) => !HOSTED || (!!r.ownerToken && tokensOf(req).has(r.ownerToken));
+const myRuns = (req: express.Request) => listRuns().filter((r) => canSee(req, r));
+const ownerOnly: express.RequestHandler<{ id: string; cid?: string }> = (req, res, next) => {
+  const run = getRun(String(req.params.id));
+  if (!run || !canSee(req as unknown as express.Request, run)) return void res.status(404).json({ error: "Not found" });
+  next();
+};
+// CSV cells starting with = + - @ would run as formulas in Excel; prefix them so they stay plain text.
+const csvCell = (v: unknown) => { const s = String(v ?? ""); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
 
 app.get("/api/health", (_q, res) => res.json({ ok: true, provider: getProvider().label, offline: isOffline(), claudeCode: claudeState(), hosted: HOSTED }));
 
-app.get("/api/runs", (_q, res) =>
+app.get("/api/runs", (req, res) =>
   res.json(
-    listRuns().map((r) => ({
+    myRuns(req).map((r) => ({
       id: r.id, title: r.title, createdAt: r.createdAt, status: r.status, resumes: r.candidates.length,
       shortlisted: r.candidates.filter((c) => c.shortlisted).length, stage: r.stage,
     })),
   ),
 );
 
-app.get("/api/stats", (_q, res) => {
-  const runs = listRuns();
+app.get("/api/stats", (req, res) => {
+  const runs = myRuns(req);
   const cands = runs.flatMap((r) => r.candidates);
   const ranked = cands.filter((c) => c.rank);
   const checked = cands.filter((c) => c.verifications.length);
@@ -73,7 +98,7 @@ app.get("/api/stats", (_q, res) => {
 });
 
 // Retry resumes that failed (e.g. the free LLM tier was busy). Re-runs the pipeline for those only.
-app.post("/api/runs/:id/retry", (req, res) => {
+app.post("/api/runs/:id/retry", ownerOnly, (req, res) => {
   const run = getRun(req.params.id);
   if (!run) return void res.status(404).json({ error: "Run not found" });
   if (run.status === "processing") return void res.status(409).json({ error: "This run is still in progress" });
@@ -113,7 +138,7 @@ app.post("/api/runs", upload.array("resumes", 60), wrap(async (req, res) => {
   }
   saveRun(run);
   void processRun(run);
-  res.json({ id: run.id });
+  res.json({ id: run.id, token: run.ownerToken });
 }));
 
 app.post("/api/runs/demo", wrap(async (req, res) => {
@@ -127,18 +152,18 @@ app.post("/api/runs/demo", wrap(async (req, res) => {
   for (const r of DEMO_RESUMES) run.candidates.push(newCandidate(newId(), r.fileName, r.text));
   saveRun(run);
   void processRun(run);
-  res.json({ id: run.id });
+  res.json({ id: run.id, token: run.ownerToken });
 }));
 
 app.get("/api/demo", (_q, res) => res.json({ title: DEMO_TITLE, jd: DEMO_JD, resumes: DEMO_RESUMES.map((r) => r.fileName) }));
 
-app.get("/api/runs/:id", (req, res) => {
+app.get("/api/runs/:id", ownerOnly, (req, res) => {
   const run = getRun(req.params.id);
   if (!run) return void res.status(404).json({ error: "Run not found" });
   res.json(light(run));
 });
 
-app.get("/api/runs/:id/candidates/:cid", (req, res) => {
+app.get("/api/runs/:id/candidates/:cid", ownerOnly, (req, res) => {
   const run = getRun(req.params.id);
   const c = run?.candidates.find((x) => x.id === req.params.cid);
   if (!run || !c) return void res.status(404).json({ error: "Not found" });
@@ -146,7 +171,7 @@ app.get("/api/runs/:id/candidates/:cid", (req, res) => {
 });
 
 // Recruiter decision. The tool only recommends; this stores the human's call.
-app.post("/api/runs/:id/candidates/:cid/decision", (req, res) => {
+app.post("/api/runs/:id/candidates/:cid/decision", ownerOnly, (req, res) => {
   const run = getRun(req.params.id);
   const c = run?.candidates.find((x) => x.id === req.params.cid);
   if (!run || !c) return void res.status(404).json({ error: "Not found" });
@@ -157,18 +182,18 @@ app.post("/api/runs/:id/candidates/:cid/decision", (req, res) => {
 
 // Everyone the recruiter marked "Shortlist", across all screenings, with the role they were picked for.
 // The resume text is left out to keep the response small.
-function shortlistedPeople() {
-  return listRuns().flatMap((run) =>
+function shortlistedPeople(req: express.Request) {
+  return myRuns(req).flatMap((run) =>
     run.candidates.filter((c) => c.decision === "shortlist").map((c) => ({
       runId: run.id, role: run.title, date: run.createdAt, blind: !!run.blind, applicants: run.candidates.filter((x) => x.rank).length,
       candidate: { ...c, text: "" },
     })));
 }
-app.get("/api/shortlisted", (_q, res) => res.json(shortlistedPeople()));
-app.get("/api/shortlisted.csv", (_q, res) => {
-  const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+app.get("/api/shortlisted", (req, res) => res.json(shortlistedPeople(req)));
+app.get("/api/shortlisted.csv", (req, res) => {
+  const q = csvCell;
   const head = ["Role", "Name", "Match %", "Rank", "Of applicants", "Years experience", "Location", "Why they fit", "Worth checking", "Screened on", "Resume file"];
-  const rows = shortlistedPeople().map(({ role, date, applicants, candidate: c }) => [
+  const rows = shortlistedPeople(req).map(({ role, date, applicants, candidate: c }) => [
     role, c.profile?.name ?? c.fileName, c.total, c.rank ?? "", applicants, c.profile?.yearsExperience ?? "", c.profile?.location ?? "",
     (c.reasons?.map((r) => r.point) ?? c.strengths).join("; "), (c.concerns?.map((r) => r.point) ?? c.gaps).join("; "), date.slice(0, 10), c.fileName,
   ]);
@@ -177,12 +202,12 @@ app.get("/api/shortlisted.csv", (_q, res) => {
   res.send([head, ...rows].map((r) => r.map(q).join(",")).join("\n"));
 });
 
-app.delete("/api/runs/:id", (req, res) => { deleteRun(req.params.id); res.json({ ok: true }); });
+app.delete("/api/runs/:id", ownerOnly, (req, res) => { deleteRun(req.params.id); res.json({ ok: true }); });
 
-app.get("/api/runs/:id/export.csv", (req, res) => {
+app.get("/api/runs/:id/export.csv", ownerOnly, (req, res) => {
   const run = getRun(req.params.id);
   if (!run) return void res.status(404).end();
-  const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const q = csvCell;
   const crit = run.rubric?.criteria ?? [];
   const head = ["Rank", "Name", "File", "Total %", "Shortlisted", "Decision", "Must-have failed", ...crit.map((c) => c.name), "Strengths", "Gaps", "Verification"];
   const rows = run.candidates.filter((c) => c.rank).sort((a, b) => a.rank! - b.rank!).map((c) => [
@@ -196,7 +221,7 @@ app.get("/api/runs/:id/export.csv", (req, res) => {
 });
 
 // Re-rank after the recruiter changes N.
-app.post("/api/runs/:id/size", (req, res) => {
+app.post("/api/runs/:id/size", ownerOnly, (req, res) => {
   const run = getRun(req.params.id);
   if (!run) return void res.status(404).end();
   run.shortlistSize = Math.max(1, Math.min(50, Number(req.body.n) || run.shortlistSize));
@@ -262,7 +287,8 @@ app.post("/api/assistant", wrap(async (req, res) => {
   const { question = "", jd = "", runId } = req.body as Record<string, string>;
   if (isOffline()) return void res.json({ answer: "I need an LLM key to chat. Add ANTHROPIC_API_KEY (or GEMINI_API_KEY / GROQ_API_KEY) to server/.env and restart the server." });
   // On the dashboard there is no run id: use the most recent finished screening so "who is my best candidate?" works.
-  const run = runId ? getRun(runId) : listRuns().find((r) => r.status === "done") ? getRun(listRuns().find((r) => r.status === "done")!.id) : undefined;
+  const mine = myRuns(req);
+  const run = runId ? mine.find((r) => r.id === runId) : mine.find((r) => r.status === "done");
   const context = run
     ? JSON.stringify(run.candidates.filter((c) => c.rank).map((c) => ({ name: c.profile?.name, rank: c.rank, total: c.total, recommended: c.shortlisted, oneLiner: c.oneLiner, why: c.reasons?.map((r) => r.point), concerns: c.concerns?.map((r) => r.point), strengths: c.strengths, gaps: c.gaps, verified: c.verifications.map((v) => `${v.project}: ${v.status} (${v.evidence})`) })))
     : "";
@@ -296,7 +322,7 @@ function blankRun(title: string, jd: string, n: number): Run {
   return {
     id: newId(), createdAt: new Date().toISOString(), title: title.trim() || "Untitled role", jd,
     shortlistSize: Math.max(1, Math.min(50, n || 3)), status: "processing", stage: "Queued",
-    provider: getProvider().label, rubric: null, candidates: [], summary: null,
+    provider: getProvider().label, rubric: null, candidates: [], summary: null, ownerToken: randomUUID(),
   };
 }
 

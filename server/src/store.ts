@@ -40,6 +40,8 @@ export function saveRun(run: Run) {
 }
 
 export function deleteRun(id: string) {
+  // Only ids we created (8 hex chars). Blocks "../" tricks that could delete other files.
+  if (!/^[a-f0-9-]{1,36}$/i.test(id) || !cache.has(id)) return;
   cache.delete(id);
   fs.rmSync(path.join(dir, `${id}.json`), { force: true });
   mongo?.deleteOne({ _id: id }).catch(() => {});
