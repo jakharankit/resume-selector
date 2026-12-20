@@ -16,7 +16,7 @@ Built for the SuperKreatives Buildathon.
 - **Load demo data** button: 7 fictional resumes, one with a hidden prompt-injection line.
 
 ## Live demo
-A public copy runs on a free host with a shared free Gemini key, so it has limits (a few screenings per visitor per hour, 15 resumes per screening, a daily cap). Everything on it is visible to every visitor, so use the built-in demo data. **Live link: https://hirelens-2wq5.onrender.com** (the free host sleeps when idle, so the first load can take about a minute).
+A public copy runs on a free host with a shared free Gemini key, so it has limits (a few screenings per visitor per hour, 15 resumes per screening, a daily cap). Each visitor only sees the screenings they started in their own browser; still, use the built-in demo data or fake resumes there. **Live link: https://hirelens-2wq5.onrender.com** (the free host sleeps when idle, so the first load can take about a minute).
 
 Deploy your own copy: [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/jakharankit/resume-selector), then paste your own `GEMINI_API_KEY` (free at https://aistudio.google.com/apikey) when asked. The key stays on the server as a secret and is never in the repo or the website code.
 

@@ -21,3 +21,9 @@ React + Vite front end, Express + TypeScript back end. The AI is Claude Code run
 
 ## Built by hand vs. by AI
 See docs/ai-vs-human.md.
+
+## Security (public demo)
+- No secrets in the repo or the website code: the AI key lives only on the server (checked the built JavaScript and the full git history).
+- Each visitor only sees, changes, downloads or deletes the screenings started in their own browser (a random per-screening token).
+- Links found in resumes are only followed to public web addresses, never to the server's own network.
+- Rate limits per visitor and per day, 15 resumes and 5 MB per file on the public copy, resume text treated as data (prompt-injection defence), spreadsheet cells guarded against formula injection, standard security headers.

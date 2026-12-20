@@ -22,7 +22,7 @@ export default function Layout() {
   };
   return (
     <div className="min-h-screen">
-      {health?.hosted && <div className="bg-ink px-4 py-1.5 text-center text-xs text-white">Public demo on a free AI key: screenings here are visible to everyone, so please use the demo data or fake resumes, not real ones.</div>}
+      {health?.hosted && <div className="bg-ink px-4 py-1.5 text-center text-xs text-white">Public demo on a free AI key: you only see the screenings started in this browser. It is a demo, so please use the demo data or fake resumes, not real ones.</div>}
       <header className="sticky top-0 z-40 border-b border-white/60 bg-white/55 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 md:flex-nowrap md:px-8">
           <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="HireLens home">
